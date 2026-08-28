@@ -1,0 +1,60 @@
+# Xserver VPS への自動デプロイ
+#
+# 必要な Secrets（GitHub リポジトリの Settings > Secrets and variables > Actions）:
+#   VPS_HOST     : VPSのホスト名 or IP
+#   VPS_USER     : SSHユーザー名
+#   VPS_SSH_KEY  : デプロイ用SSH秘密鍵
+#   VPS_PATH     : デプロイ先ディレクトリ（例 /var/www/demo-reservation-system）
+#
+# サーバー側の前提: PHP 8.3+ / MySQL / .env は VPS_PATH 直下に手動配置済み
+
+name: Deploy to Xserver VPS
+
+on:
+  push:
+    branches: [main]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - run: composer install --prefer-dist --no-progress
+      - run: cp .env.example .env && php artisan key:generate
+      - run: php artisan test
+
+  deploy:
+    needs: test
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+      - run: composer install --prefer-dist --no-progress --no-dev --optimize-autoloader
+
+      - name: Setup SSH
+        run: |
+          mkdir -p ~/.ssh
+          echo "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts
+
+      - name: Rsync files
+        run: |
+          rsync -az --delete \
+            --exclude '.git' --exclude '.env' --exclude 'storage/' \
+            --exclude 'database/database.sqlite' \
+            ./ "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:${{ secrets.VPS_PATH }}/"
+
+      - name: Migrate & cache
+        run: |
+          ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "
+            cd '${{ secrets.VPS_PATH }}' &&
+            php artisan migrate --force &&
+            php artisan config:cache && php artisan route:cache && php artisan view:cache
+          "
