@@ -5,7 +5,7 @@
 
 理容室・サロン・スタジオ等の店舗を想定した、Web予約と顧客管理（カルテ）の一体型システムです。
 
-**デモURL**: （Xserver VPSデプロイ後に記載）
+**デモURL**: https://demo-reservation.okzaq.net
 **管理画面デモアカウント**: `admin@example.com` / `demo-password`
 
 ## 機能
