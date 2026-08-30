@@ -46,6 +46,7 @@ jobs:
 
       - name: Rsync files
         run: |
+          ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "mkdir -p '${{ secrets.VPS_PATH }}'"
           rsync -az --delete \
             --exclude '.git' --exclude '.env' --exclude 'storage/' \
             --exclude 'database/database.sqlite' \
