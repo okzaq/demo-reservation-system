@@ -25,6 +25,32 @@
 - **予約一覧**: 日付・ステータスで絞り込み、ステータス変更（受付→確定→来店済/キャンセル）
 - **顧客カルテ**: 検索（名前・カナ・電話番号）、来店履歴、施術メモの記録
 - **送信メールログ**: 自動送信された確認メールの内容確認
+- **LINE会話**: 公式LINEの会話ログ、AI応答／有人対応の切り替え、スタッフからの返信（下記）
+
+### 公式LINE「BARBER KAKU（デモ）」— AIボット（第1段階）
+
+LINE Messaging API で、友だちからのメッセージに AI（Claude Haiku）が答えます。
+
+- **リッチメニュー**: 予約する／予約の確認・キャンセル／メニュー・料金／AIに質問
+- **AI応答（tool use）**: 「明日の午後空いてる？」に、予約画面と同じ空き枠計算（`AvailabilityService`）の実データで回答。
+  使える道具は 空き枠検索・メニューと料金・店舗FAQ・本人の予約確認（予約番号＋電話番号下4桁）。
+  **予約の確定はAIにさせず予約画面へ案内**（誤予約を防ぐ）。直近10件の会話を踏まえて答えます
+- **人への引き継ぎ**: 「人と話したい」・クレーム・答えられない質問は、AIが有人対応モードに切り替え、
+  管理画面に「対応待ち」として表示。スタッフが管理画面から返信できます
+- **ブロック・ブロック解除**の状態管理、スタンプ・画像などテキスト以外への応答
+
+#### 設計の要点（LINE）
+
+- **署名検証**: `X-Line-Signature` をチャネルシークレットの HMAC-SHA256 で検証（`hash_equals` で比較）
+- **冪等性**: `webhookEventId` を一意キーで記録し、LINEの再送・重複配信を二重に処理しない
+- **非同期処理**: Webhook はすぐ 200 を返し、AI呼び出しなどはキュー（`ProcessLineEvent`）で処理
+- **通数と費用の管理**: ボットの応答はすべて無料の Reply API。数に入る Push はスタッフ返信だけで、
+  月の送信数（自前の記録とLINE側の集計の大きいほう）が上限近くになると止める。
+  スタッフ返信も、お客様のメッセージ直後なら Reply で送って通数を節約。Push には `X-Line-Retry-Key` をつけ二重送信を防止
+- **悪用への備え**: AI応答は1人1日の回数上限＋全体の1日上限。店舗に関係ない依頼は断るよう指示。
+  道具はすべて読み取り専用（有人切替を除く）。予約の照会は予約番号と電話番号下4桁の両方が必要
+- **キーなしで動く**: LINE・Anthropic のキーが未設定でも、署名つきのテスト用Webhook（`line:simulate`）で
+  Webhook→AI応答（キーワードによるモック）→管理画面までローカルで確認できる
 
 ## 設計の要点
 
@@ -42,7 +68,9 @@
 - PHP 8.4 / Laravel 13 / MySQL（ローカル開発はSQLite）
 - Blade テンプレート + 素のCSS（フロントエンドのビルド工程なし）
 - GitHub Actions による Xserver VPS への自動デプロイ（テスト通過後にrsync + migrate）
-- Feature テスト12件（予約の競合・定休日・名寄せ・管理操作・認可）
+- LINE Messaging API（公式SDKは使わず Laravel の HTTP クライアントで直接呼び出し）
+- Claude API（Anthropic 公式 PHP SDK・tool use）
+- Feature テスト34件（予約の競合・定休日・名寄せ・管理操作・認可、LINEの署名検証・再送・AI応答・回数制限・Push上限 など）
 
 ## ローカルで動かす
 
@@ -60,6 +88,35 @@ php artisan serve
 ```bash
 php artisan test
 ```
+
+### 公式LINEボットをローカルで試す（キー不要）
+
+```bash
+php artisan line:simulate --follow                  # 友だち追加
+php artisan line:simulate "明日の午後空いてる？"      # AI応答（キー未設定時はモック）
+php artisan line:simulate --postback=menu           # リッチメニュー「メニュー・料金」
+php artisan line:simulate "スタッフと話したい"        # 有人対応への引き継ぎ
+# → 管理画面 /admin/line で会話・対応待ち・返信を確認
+```
+
+LINE には送信せず、送信内容はログ（`storage/logs`）と会話ログに「未送信（LINE未接続）」として残ります。
+
+### 公式LINEと接続する（`.env`）
+
+| 項目 | 内容 |
+|---|---|
+| `LINE_CHANNEL_SECRET` | Messaging API チャネルのチャネルシークレット（署名検証に使用） |
+| `LINE_CHANNEL_ACCESS_TOKEN` | チャネルアクセストークン（長期） |
+| `LINE_ADD_FRIEND_URL` | 友だち追加URL（予約画面・管理画面に表示。任意） |
+| `LINE_BOOKING_URL` | リッチメニュー「予約する」の遷移先（既定は `APP_URL`） |
+| `LINE_PUSH_MONTHLY_LIMIT` / `LINE_PUSH_SAFETY_MARGIN` | Push の月間上限（無料プランは200）と、止めるまでの余白（既定10） |
+| `ANTHROPIC_API_KEY` | Claude API キー（未設定ならモック応答） |
+| `LINE_AI_MODEL` | 既定 `claude-haiku-4-5` |
+| `LINE_AI_DAILY_LIMIT_PER_USER` / `LINE_AI_DAILY_LIMIT_TOTAL` | AI応答の1人1日・全体1日の上限（既定20／300） |
+
+- Webhook URL: `https://<ドメイン>/api/line/webhook`
+- リッチメニューの登録: `php artisan line:richmenu`（画像は `resources/line/richmenu.png`。`--dry-run` で内容確認）
+- 本番ではキューワーカー（`php artisan queue:work`）の常駐と、cron で `php artisan schedule:run` が必要
 
 ## デプロイ（Xserver VPS）
 

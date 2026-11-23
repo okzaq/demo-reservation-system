@@ -7,6 +7,9 @@
 #   VPS_PATH     : デプロイ先ディレクトリ（例 /var/www/demo-reservation-system）
 #
 # サーバー側の前提: PHP 8.3+ / MySQL / .env は VPS_PATH 直下に手動配置済み
+#   LINEボットを動かす場合はさらに: キューワーカー（php artisan queue:work を systemd 等で常駐）と
+#   cron（* * * * * php artisan schedule:run）。LINE・Anthropic のキーは VPS の .env にだけ置く
+#   （CI のテストはキーなし＝モックで通るため GitHub Secrets には不要）
 
 name: Deploy to Xserver VPS
 
@@ -58,5 +61,6 @@ jobs:
             cd '${{ secrets.VPS_PATH }}' &&
             php artisan migrate --force &&
             php artisan config:cache && php artisan route:cache && php artisan view:cache &&
+            php artisan queue:restart &&
             chown -R www-data:www-data storage bootstrap/cache
           "

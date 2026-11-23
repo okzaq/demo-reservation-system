@@ -15,6 +15,7 @@
       <a href="{{ route('admin.dashboard') }}" class="{{ request()->routeIs('admin.dashboard') ? 'active' : '' }}">ダッシュボード</a>
       <a href="{{ route('admin.reservations') }}" class="{{ request()->routeIs('admin.reservations*') ? 'active' : '' }}">予約一覧</a>
       <a href="{{ route('admin.customers') }}" class="{{ request()->routeIs('admin.customers*') ? 'active' : '' }}">顧客カルテ</a>
+      <a href="{{ route('admin.line') }}" class="{{ request()->routeIs('admin.line*') ? 'active' : '' }}">LINE会話 @if ($lineWaitingCount)<span class="nav-count">{{ $lineWaitingCount }}</span>@endif</a>
       <a href="{{ route('admin.mail_logs') }}" class="{{ request()->routeIs('admin.mail_logs') ? 'active' : '' }}">送信メール</a>
     </nav>
     <form method="POST" action="{{ route('logout') }}">

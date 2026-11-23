@@ -86,3 +86,23 @@ dl.detail dd { margin: 0; }
   .slot-grid { font-size: .68rem; }
   dl.detail { grid-template-columns: 7em 1fr; }
 }
+/* LINE会話 */
+.chip.human { background: #dbeafe; color: #1d4ed8; }
+.chip.waiting { background: var(--danger-soft); color: var(--danger); }
+.nav-count { display: inline-block; min-width: 1.4em; padding: 0 5px; margin-left: 3px; border-radius: 999px;
+             background: var(--danger); color: #fff; font-size: .7rem; text-align: center; }
+td.preview { font-size: .82rem; }
+td.preview .who { color: var(--sub); }
+form.inline { display: inline-block; margin-left: 8px; }
+.chat { display: flex; flex-direction: column; gap: 10px; max-height: 560px; overflow-y: auto; padding: 4px; }
+.bubble-row { display: flex; flex-direction: column; max-width: 78%; }
+.bubble-row.in { align-self: flex-start; }
+.bubble-row.out { align-self: flex-end; align-items: flex-end; }
+.bubble { white-space: pre-wrap; word-break: break-word; padding: 8px 12px; border-radius: 14px;
+          font-size: .88rem; border: 1px solid var(--border); background: #fff; }
+.bubble-row.out.ai .bubble { background: var(--accent-soft); border-color: transparent; }
+.bubble-row.out.staff .bubble { background: #dbeafe; border-color: transparent; }
+.bubble-row.out.system .bubble { background: #f3f4f6; border-color: transparent; }
+.bubble-meta { font-size: .7rem; color: var(--sub); margin-top: 2px; }
+.bubble-meta .failed { color: var(--danger); font-weight: 700; }
+.bubble-meta .dry_run { color: var(--warn); }

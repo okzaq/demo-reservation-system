@@ -3,6 +3,12 @@
 @section('content')
 <h1>Web予約</h1>
 <p class="disclaimer">ご希望のメニューをお選びください。営業時間 10:00〜19:00 / 定休日 月曜</p>
+@if (config('line.add_friend_url'))
+  <p class="disclaimer">
+    <a href="{{ config('line.add_friend_url') }}" target="_blank" rel="noopener">公式LINE（デモ）を友だち追加</a>
+    すると、AIが空き状況やメニューのご質問にお答えします。
+  </p>
+@endif
 <div class="menu-list">
   @foreach ($services as $service)
     <div class="menu-item">

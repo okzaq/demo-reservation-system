@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\Admin\CustomerController;
 use App\Http\Controllers\Admin\DashboardController;
+use App\Http\Controllers\Admin\LineConversationController;
 use App\Http\Controllers\Admin\LoginController;
 use App\Http\Controllers\Admin\MailLogController;
 use App\Http\Controllers\Admin\ReservationController;
@@ -34,5 +35,11 @@ Route::prefix('admin')->group(function () {
             ->name('admin.customers.note');
 
         Route::get('/mail-logs', [MailLogController::class, 'index'])->name('admin.mail_logs');
+
+        // LINE会話（会話ログ・有人対応の切り替え・スタッフ返信）
+        Route::get('/line', [LineConversationController::class, 'index'])->name('admin.line');
+        Route::get('/line/{lineUser}', [LineConversationController::class, 'show'])->name('admin.line.show');
+        Route::patch('/line/{lineUser}/mode', [LineConversationController::class, 'updateMode'])->name('admin.line.mode');
+        Route::post('/line/{lineUser}/reply', [LineConversationController::class, 'reply'])->name('admin.line.reply');
     });
 });
