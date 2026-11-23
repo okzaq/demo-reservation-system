@@ -8,16 +8,16 @@
     "packages": [
         {
             "name": "anthropic-ai/sdk",
-            "version": "v1.12.0",
+            "version": "v1.13.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/anthropics/anthropic-sdk-php.git",
-                "reference": "307b5f91fa2eaa618033b6950256fc8a09337fdf"
+                "reference": "6872fb45974d78d06946e2c6aaa6a4a36cd2fb2e"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/anthropics/anthropic-sdk-php/zipball/307b5f91fa2eaa618033b6950256fc8a09337fdf",
-                "reference": "307b5f91fa2eaa618033b6950256fc8a09337fdf",
+                "url": "https://api.github.com/repos/anthropics/anthropic-sdk-php/zipball/6872fb45974d78d06946e2c6aaa6a4a36cd2fb2e",
+                "reference": "6872fb45974d78d06946e2c6aaa6a4a36cd2fb2e",
                 "shasum": ""
             },
             "require": {
@@ -67,9 +67,9 @@
             "description": "Anthropic PHP SDK",
             "support": {
                 "issues": "https://github.com/anthropics/anthropic-sdk-php/issues",
-                "source": "https://github.com/anthropics/anthropic-sdk-php/tree/v1.12.0"
+                "source": "https://github.com/anthropics/anthropic-sdk-php/tree/v1.13.0"
             },
-            "time": "2026-11-20T16:02:11+00:00"
+            "time": "2026-11-23T18:33:10+00:00"
         },
         {
             "name": "brick/math",
