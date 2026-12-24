@@ -40,6 +40,8 @@
 - AI 応答の回数制限は `AiUsageLimiter`（会話ログの sender=ai の件数で数える）
 - 設定は `config/line.php`。キー類は `.env` だけに置く（リポジトリ・GitHub Secrets に入れない）
 - 本番はキューワーカー常駐と cron（`schedule:run`。`line_webhook_events` を14日で削除）が前提
+- 管理画面の見本の会話は `LineDemoSeeder`（デプロイのたびに流す。userId が `demo-` で始まる行だけを作り直し、
+  実際の友だちには触らない。見本の相手には LINE では送れない）
 - ローカル確認: `php artisan line:simulate "明日の午後空いてる？"`（署名つきWebhookを自分に送る・LINEには送らない）
 
 ## 制約
@@ -55,7 +57,7 @@
 composer install
 php artisan migrate --seed   # SQLite（database/database.sqlite）
 php artisan serve            # http://localhost:8000
-php artisan test             # Feature 34件（うちLINE 22件）
+php artisan test             # Feature 36件（うちLINE 24件）
 php artisan line:simulate "明日の午後空いてる？"   # LINEボットをキーなしで試す
 ```
 

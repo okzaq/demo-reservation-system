@@ -39,6 +39,9 @@ LINE Messaging API で、友だちからのメッセージに AI（Claude Haiku�
   管理画面に「対応待ち」として表示。スタッフが管理画面から返信できます
 - **ブロック・ブロック解除**の状態管理、スタンプ・画像などテキスト以外への応答
 
+公開デモの管理画面には、架空のお客様との見本の会話を入れてあります。
+LINE に接続していない環境では、スタッフの返信は記録だけで送信されません。
+
 #### 設計の要点（LINE）
 
 - **署名検証**: `X-Line-Signature` をチャネルシークレットの HMAC-SHA256 で検証（`hash_equals` で比較）
@@ -70,7 +73,7 @@ LINE Messaging API で、友だちからのメッセージに AI（Claude Haiku�
 - GitHub Actions による Xserver VPS への自動デプロイ（テスト通過後にrsync + migrate）
 - LINE Messaging API（公式SDKは使わず Laravel の HTTP クライアントで直接呼び出し）
 - Claude API（Anthropic 公式 PHP SDK・tool use）
-- Feature テスト34件（予約の競合・定休日・名寄せ・管理操作・認可、LINEの署名検証・再送・AI応答・回数制限・Push上限 など）
+- Feature テスト36件（予約の競合・定休日・名寄せ・管理操作・認可、LINEの署名検証・再送・AI応答・回数制限・Push上限 など）
 
 ## ローカルで動かす
 
