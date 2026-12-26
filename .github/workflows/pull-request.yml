@@ -33,7 +33,7 @@ jobs:
       reasons: ${{ steps.check.outputs.reasons }}
     steps:
       # マージ後の状態（HEAD）と今の main（HEAD~1）を比べるので、2世代ぶん取得する
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 2
           persist-credentials: false
