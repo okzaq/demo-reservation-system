@@ -16,21 +16,28 @@ name: Deploy to Xserver VPS
 on:
   push:
     branches: [main]
+  # Dependabot のPRを自動マージしたあと、pull-request.yml から起動する（手動でも起動できる）
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: 自動マージしたPRの番号（失敗を知らせる先。手動のときは空でよい）
+        type: string
+
+permissions:
+  contents: read
+
+# 公開が重なると rsync --delete どうしがぶつかるので、1つずつ順番に行う
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
 
 jobs:
   test:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-      - run: composer install --prefer-dist --no-progress
-      - run: cp .env.example .env && php artisan key:generate
-      - run: php artisan test
+    uses: ./.github/workflows/test.yml
 
   deploy:
     needs: test
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     environment: production
     steps:
@@ -65,3 +72,20 @@ jobs:
             php artisan queue:restart &&
             chown -R www-data:www-data storage bootstrap/cache
           "
+
+  # 自動マージからの起動では、失敗してもGitHubからメールが届かない（起動した人＝ボットに送られるため）。
+  # 代わりに、もとのPRへコメントして持ち主に知らせる
+  notify:
+    needs: [test, deploy]
+    if: failure() && inputs.pr != ''
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ inputs.pr }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" \
+            --body "@$GITHUB_REPOSITORY_OWNER マージ後の本番への公開に失敗しました。サイトの表示を確認してください。([実行ログ]($RUN_URL))"

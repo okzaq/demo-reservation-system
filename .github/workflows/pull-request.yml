@@ -1,0 +1,94 @@
+# PRのテストと、Dependabot のPRの自動マージ
+#
+# 流れ: test → check（自動でマージしてよいか）→ merge（マージして deploy.yml を起動）
+#       マージしなかったとき・失敗したときは notify がPRにコメントし、持ち主にメールが届く
+#
+# 公開リポジトリなので、次を守ること:
+#   - pull_request_target / workflow_run に変えない（外部のPRのコードが、書き込み権限や Secrets に触れうる）
+#   - このファイルで Secrets を使わない・デプロイしない（公開は main の deploy.yml だけが行う）
+#   - 書き込み権限のあるジョブ（merge / notify）で、PRのコードをチェックアウト・実行しない
+
+name: Pull request
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/test.yml
+
+  check:
+    needs: test
+    # Dependabot が作り、最後に動かしたのも Dependabot のPRだけ（人が手を加えたPRは、人がマージする）
+    if: >-
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    outputs:
+      reasons: ${{ steps.check.outputs.reasons }}
+    steps:
+      # マージ後の状態（HEAD）と今の main（HEAD~1）を比べるので、2世代ぶん取得する
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - id: check
+        run: |
+          reasons=$(php .github/scripts/dependabot-review-reasons.php HEAD~1 HEAD)
+          echo "人の確認が必要な理由: ${reasons:-なし（自動でマージする）}"
+          echo "reasons=$reasons" >> "$GITHUB_OUTPUT"
+
+  merge:
+    needs: check
+    if: needs.check.outputs.reasons == ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write # マージ
+      pull-requests: write # マージ
+      actions: write # deploy.yml の起動
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      # テストしたコミットから変わっていたら、マージせずに失敗させる
+      - run: gh pr merge "$PR" --repo "$GITHUB_REPOSITORY" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+      # GITHUB_TOKEN でのマージは push イベントを起こさず、そのままでは deploy.yml が動かない。
+      # workflow_dispatch だけは例外で起動できる（追加の Secrets が要らない）
+      # https://docs.github.com/en/actions/concepts/security/github_token
+      - run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f pr="$PR"
+
+  notify:
+    needs: [test, check, merge]
+    if: >-
+      !cancelled() &&
+      github.event.pull_request.user.login == 'dependabot[bot]' &&
+      github.actor == 'dependabot[bot]' &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      (contains(needs.*.result, 'failure') || needs.check.outputs.reasons != '')
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      PR: ${{ github.event.pull_request.number }}
+      TEST_RESULT: ${{ needs.test.result }}
+      REASONS: ${{ needs.check.outputs.reasons }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - run: |
+          if [ "$TEST_RESULT" = failure ]; then
+            message="テストが失敗したので、自動マージを止めました。"
+          elif [ -n "$REASONS" ]; then
+            message="自動マージの対象外です。確認して、よければ手でマージしてください（マージすると本番へ公開されます）。理由: $REASONS"
+          else
+            message="自動マージの途中で失敗しました。マージ済みかどうかと、本番への公開まで進んだかを確認してください。"
+          fi
+          # Dependabot がPRを作り直すたびに通知が増えないよう、2回目からは前のコメントを書き換える
+          gh pr comment "$PR" --repo "$GITHUB_REPOSITORY" --edit-last --create-if-none \
+            --body "@$GITHUB_REPOSITORY_OWNER $message ([実行ログ]($RUN_URL))"

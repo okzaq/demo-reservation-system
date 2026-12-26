@@ -1,0 +1,49 @@
+# 依存ライブラリの自動更新（Dependabot）
+#
+# 週1回PRを作り、.github/workflows/pull-request.yml がテスト成功後に自動でマージ・公開する。
+# 自動でマージしないもの（メジャー更新・anthropic-ai/sdk・ワークフローの変更）は、PRのまま人の確認を待つ。
+
+version: 2
+
+updates:
+  - package-ecosystem: composer
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '10:00'
+      timezone: Asia/Tokyo
+    # 公開から7日たった版だけを取り込む（出たばかりの版に不具合や不正なコードが見つかることに備えた、一般的な予防策）。
+    # 脆弱性の修正（セキュリティ更新）は、この待ち時間の対象外ですぐPRになる
+    cooldown:
+      default-days: 7
+    # 間接依存（symfony/* など）も対象にする。既定は composer.json に書いたものだけで、大半が溜まってしまう
+    allow:
+      - dependency-type: all
+    # composer.json の範囲内で上がるなら、composer.lock だけを変える
+    versioning-strategy: increase-if-necessary
+    # 確認待ちのメジャー更新が残っていても、週1回のまとめPRが止まらないようにする（既定は5）
+    open-pull-requests-limit: 10
+    groups:
+      composer:
+        patterns: ['*']
+        exclude-patterns: ['anthropic-ai/sdk']
+        update-types: [minor, patch]
+      composer-security:
+        applies-to: security-updates
+        patterns: ['*']
+        exclude-patterns: ['anthropic-ai/sdk']
+        update-types: [minor, patch]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+      time: '10:00'
+      timezone: Asia/Tokyo
+    cooldown:
+      default-days: 7
+    groups:
+      github-actions:
+        patterns: ['*']
