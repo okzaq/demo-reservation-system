@@ -65,3 +65,12 @@ php artisan line:simulate "明日の午後空いてる？"   # LINEボットを�
 
 Xserver VPS + GitHub Actions（`.github/workflows/deploy.yml`）。
 本番は MySQL（.env の DB_CONNECTION=mysql）。Secrets は VPS_HOST / VPS_USER / VPS_SSH_KEY / VPS_PATH。
+
+依存ライブラリは Dependabot（`.github/dependabot.yml`）が週1回更新し、`pull-request.yml` がテスト成功後に自動でマージ →
+`workflow_dispatch` で `deploy.yml` を起動する（`GITHUB_TOKEN` でのマージは push イベントを起こさないため）。
+
+- 自動でマージしないもの（メジャー更新・`anthropic-ai/sdk`・composer 以外の変更）の判定は
+  `.github/scripts/dependabot-review-reasons.php`。手で確かめたいパッケージは `MANUAL_PACKAGES` に足し、
+  `dependabot.yml` の `exclude-patterns` にも足す（まとめPR全体が止まらないように）
+- `anthropic-ai/sdk` のPRは、`ANTHROPIC_API_KEY` を入れた環境で `line:simulate` を試してからマージする
+- 公開リポジトリなので、`pull-request.yml` を `pull_request_target` / `workflow_run` に変えない・Secrets を使わない
