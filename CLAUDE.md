@@ -47,6 +47,8 @@
   `demo-reservation-queue.service` と `/etc/cron.d/demo-reservation-system` で動かしている（リポジトリの外。公開では変わらない）
 - `line:check` が、本番のキー・Webhook・リッチメニュー・AIのモデル・キューワーカーを公開のたびに確かめる（deploy.yml）。
   LINE の動作に必要な設定を増やしたら、ここにも確認を足す
+- 同じ確認を `monitor.yml` が1日1回 GitHub から行い、異常なら Slack に知らせる（Secrets の `SLACK_WEBHOOK_URL`）。
+  公開リポジトリなので実行ログはだれでも見られる。確認の出力に、キーや会話の内容を出さない
 - 友だち追加のあいさつは `LineEventHandler::GREETING` が送る。LINE 側の「あいさつメッセージ」はオンにしない（二重に届く）
 - 管理画面の見本の会話は `LineDemoSeeder`（デプロイのたびに流す。userId が `demo-` で始まる行だけを作り直し、
   実際の友だちには触らない。見本の相手には LINE では送れない）

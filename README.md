@@ -133,6 +133,10 @@ LINE には送信せず、送信内容はログ（`storage/logs`）と会話ロ�
 （[.github/scripts/smoke-test.sh](.github/scripts/smoke-test.sh)。見るだけで、予約の作成やLINEへの送信はしません。前の版へは自動で戻しません）。
 続けて `php artisan line:check` を本番で実行し、サイトは開くのに公式LINEだけ返事をしない、という状態も見つけます。
 
+同じ確認を GitHub Actions から1日1回（9:17ごろ）も行い、異常があれば Slack に知らせます
+（[.github/workflows/monitor.yml](.github/workflows/monitor.yml)。VPS の外から確かめるので、サーバーごと止まっても気づけます）。
+通知先は Secrets の `SLACK_WEBHOOK_URL`（Slack の Incoming Webhook）です。
+
 ### 依存ライブラリの自動更新
 
 Dependabot が週1回、更新をなるべく1つのPRにまとめて作ります。パッチ・マイナー更新だけなら、テスト成功後に自動でマージし、

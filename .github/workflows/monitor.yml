@@ -1,0 +1,80 @@
+# 本番の定期確認（1日1回）
+#
+# 公開していない間に、サイトや公式LINEのボットが止まっても気づけるようにする。
+# VPS の cron ではなく GitHub から確かめるのは、VPS ごと落ちたときにも知らせるため。
+#
+# 必要な Secrets: deploy.yml と同じ VPS_*、知らせる先の SLACK_WEBHOOK_URL（Slack の Incoming Webhook）
+# 手動で起動し「通知の試し送り」を選ぶと、異常が無くても Slack に1通送る
+
+name: Monitor production
+
+on:
+  schedule:
+    - cron: '17 0 * * *' # 毎日 9:17（日本時間）。混み合う毎時0分は遅れやすいので避ける
+  workflow_dispatch:
+    inputs:
+      test_notification:
+        description: 通知の試し送り（異常が無くても Slack に送る）
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# 公開の途中は一時的に不安定なので、公開と重ねない
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  monitor:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        shell: bash # 途中のコマンドの失敗を tee で隠さない（pipefail）
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Check site
+        id: site
+        run: bash .github/scripts/smoke-test.sh https://demo-reservation.okzaq.net | tee site.log
+
+      # サイトの確認が失敗していても行い、問題を一度に知らせる。一時的な失敗で騒がないよう、1分おいて1回だけやり直す
+      - name: Check LINE bot
+        id: line
+        if: ${{ !cancelled() }}
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+          VPS: ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_PATH: ${{ secrets.VPS_PATH }}
+        run: |
+          mkdir -p ~/.ssh
+          (umask 077; printf '%s\n' "$VPS_SSH_KEY" > ~/.ssh/id_ed25519)
+          ssh-keyscan -T 10 -H "$VPS_HOST" >> ~/.ssh/known_hosts 2>/dev/null || true
+          check() {
+            local status=0
+            ssh -o BatchMode=yes -o ConnectTimeout=15 "$VPS" "cd '$VPS_PATH' && php artisan line:check" > line.log 2>&1 || status=$?
+            cat line.log
+            # 確認そのものが動かなかったとき（接続できないなど）も、理由を知らせる
+            if [[ $status != 0 ]] && ! grep -q '^NG ' line.log; then
+              echo "::error::公式LINEの確認を実行できません（サーバーに接続できない、またはコマンドが失敗。終了コード $status）" | tee -a line.log
+            fi
+            return $status
+          }
+          check || { echo '1分後にやり直します'; sleep 60; check; }
+
+      - name: Notify Slack
+        if: ${{ failure() || inputs.test_notification }}
+        env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+          TITLE: >-
+            ${{ (steps.site.outcome == 'failure' || steps.line.outcome == 'failure')
+            && ':rotating_light: 予約デモの本番に異常があります'
+            || (failure() && ':rotating_light: 予約デモの定期確認を実行できませんでした'
+            || ':white_check_mark: 予約デモの定期確認：通知の試し送りです（異常はありません）') }}
+        run: bash .github/scripts/notify-slack.sh "$TITLE" site.log line.log

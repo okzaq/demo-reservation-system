@@ -5,6 +5,7 @@
 #   VPS_USER     : SSHユーザー名
 #   VPS_SSH_KEY  : デプロイ用SSH秘密鍵
 #   VPS_PATH     : デプロイ先ディレクトリ（例 /var/www/demo-reservation-system）
+#   SLACK_WEBHOOK_URL : 失敗を知らせる Slack の Incoming Webhook（任意。無ければ知らせない）
 #
 # サーバー側の前提: PHP 8.3+ / MySQL / .env は VPS_PATH 直下に手動配置済み
 #   LINEボットを動かす場合はさらに: キューワーカー（php artisan queue:work を systemd 等で常駐）と
@@ -87,6 +88,20 @@ jobs:
           ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "
             cd '${{ secrets.VPS_PATH }}' && php artisan line:check
           "
+
+  # テストか公開が失敗したら Slack に知らせる（SLACK_WEBHOOK_URL が未設定なら何もしない）
+  notify-slack:
+    needs: [test, deploy]
+    if: failure()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - env:
+          SLACK_WEBHOOK_URL: ${{ secrets.SLACK_WEBHOOK_URL }}
+        run: |
+          bash .github/scripts/notify-slack.sh ':rotating_light: 予約デモの本番への公開に失敗しました'
 
   # 自動マージからの起動では、失敗してもGitHubからメールが届かない（起動した人＝ボットに送られるため）。
   # 代わりに、もとのPRへコメントして持ち主に知らせる
