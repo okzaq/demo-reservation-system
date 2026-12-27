@@ -128,6 +128,17 @@ LINE には送信せず、送信内容はログ（`storage/logs`）と会話ロ�
 （[.github/workflows/deploy.yml](.github/workflows/deploy.yml)）。
 必要なSecrets: `VPS_HOST` / `VPS_USER` / `VPS_SSH_KEY` / `VPS_PATH`
 
+### 依存ライブラリの自動更新
+
+Dependabot が週1回、更新を1つのPRにまとめて作ります。パッチ・マイナー更新だけなら、テスト成功後に自動でマージし、
+本番への公開まで進みます（[.github/workflows/pull-request.yml](.github/workflows/pull-request.yml)）。
+
+- **人の確認に残すもの**: メジャー更新（間接依存を含む）、`anthropic-ai/sdk`、ワークフローの変更。PRへのコメントで知らせます
+- **判定は `composer.lock` の実際の差分で行う**: 親パッケージにつられた間接依存のメジャー更新も見逃しません
+- **公開から7日たった版だけを取り込む**: 出たばかりの版に不具合や不正なコードが見つかることに備えた、一般的な予防策です。脆弱性の修正は待たずにPRになります
+- **Secrets は増やさない**: `GITHUB_TOKEN` でのマージは push イベントを起こさないため、例外的に許されている
+  `workflow_dispatch` で公開を起動。外部からのPRでは、テストだけが読み取り権限で動きます
+
 ## 制作
 
 OKZAQ — Webアプリケーション開発 / AIを活用した業務自動化
