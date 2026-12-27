@@ -75,6 +75,6 @@ jobs:
           TITLE: >-
             ${{ (steps.site.outcome == 'failure' || steps.line.outcome == 'failure')
             && ':rotating_light: 予約デモの本番に異常があります'
-            || (failure() && ':rotating_light: 予約デモの定期確認を実行できませんでした'
+            || (job.status == 'failure' && ':rotating_light: 予約デモの定期確認を実行できませんでした'
             || ':white_check_mark: 予約デモの定期確認：通知の試し送りです（異常はありません）') }}
         run: bash .github/scripts/notify-slack.sh "$TITLE" site.log line.log
