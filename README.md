@@ -115,9 +115,9 @@ LINE には送信せず、送信内容はログ（`storage/logs`）と会話ロ�
 | `LINE_BOOKING_URL` | リッチメニュー「予約する」の遷移先（既定は `APP_URL`） |
 | `LINE_PUSH_MONTHLY_LIMIT` / `LINE_PUSH_SAFETY_MARGIN` | Push の月間上限（無料プランは200）と、止めるまでの余白（既定10） |
 | `ANTHROPIC_API_KEY` | Claude API キー（未設定ならモック応答） |
-| `LINE_AI_MODEL` | 既定 `claude-haiku-5-5`（行が無ければ既定を使う）。`effort` に対応したモデルが必要で、`.env` に `claude-haiku-4-5` が残っていると API エラーになり定型文しか返らない |
 | `LINE_AI_DAILY_LIMIT_PER_USER` / `LINE_AI_DAILY_LIMIT_TOTAL` | AI応答の1人1日・全体1日の上限（既定20／300） |
 
+- AIのモデル・`effort`・回答の上限は `config/line.php` で決めます（`.env` では変えられません。`main` へのpushで本番も切り替わります）
 - Webhook URL: `https://<ドメイン>/api/line/webhook`
 - リッチメニューの登録: `php artisan line:richmenu`（画像は `resources/line/richmenu.png`。`--dry-run` で内容確認）
 - 本番ではキューワーカー（`php artisan queue:work`）の常駐と、cron で `php artisan schedule:run` が必要
