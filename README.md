@@ -74,7 +74,7 @@ LINE に接続していない環境では、スタッフの返信は記録だけ
 - GitHub Actions による Xserver VPS への自動デプロイ（テスト通過後にrsync + migrate）
 - LINE Messaging API（公式SDKは使わず Laravel の HTTP クライアントで直接呼び出し）
 - Claude API（Anthropic 公式 PHP SDK・tool use）
-- Feature テスト42件（予約の競合・定休日・名寄せ・管理操作・認可、LINEの署名検証・再送・AI応答・回数制限・Push上限 など）
+- Feature テスト47件（予約の競合・定休日・名寄せ・管理操作・認可、LINEの署名検証・再送・AI応答・回数制限・Push上限 など）
 
 ## ローカルで動かす
 
@@ -121,6 +121,7 @@ LINE には送信せず、送信内容はログ（`storage/logs`）と会話ロ�
 - Webhook URL: `https://<ドメイン>/api/line/webhook`
 - リッチメニューの登録: `php artisan line:richmenu`（画像は `resources/line/richmenu.png`。`--dry-run` で内容確認）
 - 本番ではキューワーカー（`php artisan queue:work`）の常駐と、cron で `php artisan schedule:run` が必要
+- つながっているかの確認: `php artisan line:check`（キー・Webhook・リッチメニュー・AIのモデル・キューワーカー。友だちには何も送らず、費用もかからない）
 
 ## デプロイ（Xserver VPS）
 
@@ -130,6 +131,7 @@ LINE には送信せず、送信内容はログ（`storage/logs`）と会話ロ�
 
 公開の最後に、本番の予約画面・管理画面のログイン・LINEの受け口が動いているかを自動で確かめ、異常があれば失敗として知らせます
 （[.github/scripts/smoke-test.sh](.github/scripts/smoke-test.sh)。見るだけで、予約の作成やLINEへの送信はしません。前の版へは自動で戻しません）。
+続けて `php artisan line:check` を本番で実行し、サイトは開くのに公式LINEだけ返事をしない、という状態も見つけます。
 
 ### 依存ライブラリの自動更新
 

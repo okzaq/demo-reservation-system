@@ -63,6 +63,7 @@ jobs:
             ./ "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}:${{ secrets.VPS_PATH }}/"
 
       - name: Migrate & cache
+        id: migrate
         run: |
           ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "
             cd '${{ secrets.VPS_PATH }}' &&
@@ -77,6 +78,15 @@ jobs:
       # 失敗したら公開を「失敗」にして知らせる（自動では前の版に戻さない）
       - name: Check site
         run: bash .github/scripts/smoke-test.sh https://demo-reservation.okzaq.net
+
+      # サイトは開くのに LINE だけ返事をしない状態に気づくため、本番のキー・Webhook・AI・キューワーカーを確かめる
+      # （友だちには何も送らない。サイトの確認が失敗していても行い、問題を一度に知らせる）
+      - name: Check LINE bot
+        if: ${{ !cancelled() && steps.migrate.outcome == 'success' }}
+        run: |
+          ssh "${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}" "
+            cd '${{ secrets.VPS_PATH }}' && php artisan line:check
+          "
 
   # 自動マージからの起動では、失敗してもGitHubからメールが届かない（起動した人＝ボットに送られるため）。
   # 代わりに、もとのPRへコメントして持ち主に知らせる

@@ -123,6 +123,46 @@ class LineMessagingClient
         $this->ensure($this->request()->delete('/v2/bot/richmenu/' . $richMenuId), 'リッチメニューの削除');
     }
 
+    /** 全員に表示する既定のリッチメニュー。未登録なら null */
+    public function defaultRichMenuId(): ?string
+    {
+        $response = $this->request()->get('/v2/bot/user/all/richmenu');
+        if ($response->status() === 404) {
+            return null;
+        }
+
+        return $this->ensure($response, '既定のリッチメニューの取得')->json('richMenuId');
+    }
+
+    // ---- Webhook の状態（line:check で使う） ----
+
+    /** @return array{endpoint: string, active: bool} */
+    public function webhookEndpoint(): array
+    {
+        $response = $this->request()->get('/v2/bot/channel/webhook/endpoint');
+        if ($response->status() === 404) {
+            return ['endpoint' => '未登録', 'active' => false];
+        }
+        $this->ensure($response, 'Webhook の設定の取得');
+
+        return ['endpoint' => (string) $response->json('endpoint'), 'active' => (bool) $response->json('active')];
+    }
+
+    /** LINE から登録済みの URL へ、空の Webhook を送ってもらう。@return array{success: bool, statusCode: int, reason: string} */
+    public function testWebhook(): array
+    {
+        $response = $this->ensure(
+            $this->request()->timeout(20)->withBody('{}')->post('/v2/bot/channel/webhook/test'),
+            'Webhook の接続テスト',
+        );
+
+        return [
+            'success' => (bool) $response->json('success'),
+            'statusCode' => (int) $response->json('statusCode'),
+            'reason' => (string) $response->json('reason'),
+        ];
+    }
+
     // ---- 内部 ----
 
     private function send(string $path, array $payload, array $headers = []): string

@@ -43,7 +43,11 @@
   APIエラーになりうる。現在日時も最初に1回だけ作る）
 - AI 応答の回数制限は `AiUsageLimiter`（会話ログの sender=ai の件数で数える）
 - 設定は `config/line.php`。キー類は `.env` だけに置く（リポジトリ・GitHub Secrets に入れない）
-- 本番はキューワーカー常駐と cron（`schedule:run`。`line_webhook_events` を14日で削除）が前提
+- 本番はキューワーカー常駐と cron（`schedule:run`。`line_webhook_events` を14日で削除）が前提。VPS では systemd の
+  `demo-reservation-queue.service` と `/etc/cron.d/demo-reservation-system` で動かしている（リポジトリの外。公開では変わらない）
+- `line:check` が、本番のキー・Webhook・リッチメニュー・AIのモデル・キューワーカーを公開のたびに確かめる（deploy.yml）。
+  LINE の動作に必要な設定を増やしたら、ここにも確認を足す
+- 友だち追加のあいさつは `LineEventHandler::GREETING` が送る。LINE 側の「あいさつメッセージ」はオンにしない（二重に届く）
 - 管理画面の見本の会話は `LineDemoSeeder`（デプロイのたびに流す。userId が `demo-` で始まる行だけを作り直し、
   実際の友だちには触らない。見本の相手には LINE では送れない）
 - ローカル確認: `php artisan line:simulate "明日の午後空いてる？"`（署名つきWebhookを自分に送る・LINEには送らない）
@@ -61,7 +65,7 @@
 composer install
 php artisan migrate --seed   # SQLite（database/database.sqlite）
 php artisan serve            # http://localhost:8000
-php artisan test             # Feature 42件（うちLINE 30件）
+php artisan test             # Feature 47件（うちLINE 35件）
 php artisan line:simulate "明日の午後空いてる？"   # LINEボットをキーなしで試す
 ```
 
