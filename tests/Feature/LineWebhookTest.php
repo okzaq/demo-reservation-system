@@ -16,6 +16,7 @@ use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\Client\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Str;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 /**
@@ -109,7 +110,7 @@ class LineWebhookTest extends TestCase
             'id' => 'msg_' . Str::random(8),
             'type' => 'message',
             'role' => 'assistant',
-            'model' => 'claude-haiku-4-5',
+            'model' => 'claude-haiku-5-5',
             'content' => $content,
             'stop_reason' => $stopReason,
             'stop_sequence' => null,
@@ -226,7 +227,9 @@ class LineWebhookTest extends TestCase
         $this->assertCount(2, $claudeCalls);
         $first = $claudeCalls[0][0];
         $this->assertTrue($first->hasHeader('Authorization', 'Bearer test-anthropic-key'));
-        $this->assertSame('claude-haiku-4-5', $first['model']);
+        $this->assertSame('claude-haiku-5-5', $first['model']);
+        $this->assertSame(['effort' => 'medium'], $first['output_config']);
+        $this->assertSame(4096, $first['max_tokens']); // 考える分も含む上限
         $this->assertSame('明日の午後空いてる？', $first['messages'][0]['content']);
         // 2回目のリクエストに道具の結果（実データの空き枠）が入っている
         $toolResult = collect($claudeCalls[1][0]['messages'])->last()['content'][0];
@@ -235,6 +238,72 @@ class LineWebhookTest extends TestCase
         $this->assertStringContainsString('"12:00"', $toolResult['content']);
 
         $this->assertSame(['search_availability'], LineMessage::where('sender', 'ai')->first()->meta['tools']);
+    }
+
+    public function test_道具の往復ではthinkingをそのまま返し前に送った内容を変えない(): void
+    {
+        config(['line.ai.api_key' => 'test-anthropic-key']);
+        $thinking = ['type' => 'thinking', 'thinking' => '', 'signature' => 'EqQBCg+sig/abc=='];
+        $responses = [
+            $this->claudeResponse([
+                $thinking,
+                ['type' => 'tool_use', 'id' => 'toolu_01', 'name' => 'get_menu', 'input' => new \stdClass()],
+            ], 'tool_use'),
+            $this->claudeResponse([
+                $thinking,
+                ['type' => 'text', 'text' => 'カットは4,400円です。'],
+            ], 'end_turn'),
+        ];
+        $this->fakeLine(['api.anthropic.com/*' => function () use (&$responses) {
+            // 応答を待つ間に時計が進んでも、2回目に送る system は1回目と同じでなければならない
+            CarbonImmutable::setTestNow(CarbonImmutable::now()->addMinute());
+
+            return Http::response(array_shift($responses));
+        }]);
+
+        $this->postWebhook([$this->textEvent('カットはいくら？')])->assertOk();
+
+        $this->assertSame(['カットは4,400円です。'], $this->repliedTexts());
+
+        [$first, $second] = Http::recorded()
+            ->filter(fn ($p) => str_contains($p[0]->url(), 'api.anthropic.com'))
+            ->map(fn ($p) => json_decode($p[0]->body()))
+            ->values()
+            ->all();
+        $this->assertStringContainsString('2026年11月24日(火) 09:00', $first->system[1]->text);
+        $this->assertEquals($first->system, $second->system);
+        $this->assertEquals($first->tools, $second->tools);
+        $this->assertEquals($first->messages, array_slice($second->messages, 0, count($first->messages)));
+
+        $assistant = $second->messages[count($first->messages)];
+        $this->assertSame('assistant', $assistant->role);
+        $this->assertEquals((object) $thinking, $assistant->content[0]);
+        $this->assertEquals(new \stdClass(), $assistant->content[1]->input); // 空の入力は [] ではなく {} のまま
+    }
+
+    /** @return array<string, array{string, list<array<string, mixed>>}> */
+    public static function 答えになっていない応答(): array
+    {
+        return [
+            '安全上の理由で断られた' => ['refusal', []],
+            '断られる前の文がある' => ['refusal', [['type' => 'text', 'text' => 'ご質問の件ですが、']]],
+            '考えるだけで上限に達した' => ['max_tokens', [['type' => 'thinking', 'thinking' => '', 'signature' => 'sig']]],
+            '文の途中で上限に達した' => ['max_tokens', [['type' => 'text', 'text' => '当日のキャンセルは']]],
+            '本文が空のまま終わった' => ['end_turn', [['type' => 'thinking', 'thinking' => '', 'signature' => 'sig']]],
+        ];
+    }
+
+    #[DataProvider('答えになっていない応答')]
+    public function test_答えになっていない応答は途中の文を送らず定型文で返しAI回数に数える(string $stopReason, array $content): void
+    {
+        config(['line.ai.api_key' => 'test-anthropic-key']);
+        $this->fakeLine(['api.anthropic.com/*' => Http::response($this->claudeResponse($content, $stopReason))]);
+
+        $this->postWebhook([$this->textEvent('当日でもキャンセルできる？')])->assertOk();
+
+        $this->assertSame([ClaudeShopAssistant::FALLBACK], $this->repliedTexts());
+        // API の費用はかかっているので、1日の回数上限の対象にする
+        $this->assertSame(1, LineMessage::where('sender', 'ai')->count());
     }
 
     public function test_人と話したいと言われたら有人対応に切り替え以後AIは返信しない(): void

@@ -30,8 +30,13 @@ return [
 
     'ai' => [
         'api_key' => env('ANTHROPIC_API_KEY'),
-        'model' => env('LINE_AI_MODEL', 'claude-haiku-4-5'),
-        'max_tokens' => (int) env('LINE_AI_MAX_TOKENS', 1024),
+        // モデルや effort を変えたら、答え方の癖も変わる。よくある質問・空き確認・答えられない質問を実APIで確かめること
+        // モデル・effort・上限は組で決まるので .env では変えられない（サーバーに古い値が残っていても、公開すれば切り替わる）
+        'model' => 'claude-haiku-5-5',
+        // AIがどれだけ考えてから答えるか（low / medium / high / xhigh / max）
+        'effort' => 'medium',
+        // 1回の応答の上限。考える分も含むので、答えの長さより大きく取る（超えると定型文になる）
+        'max_tokens' => 4096,
         // 1人1日あたりのAI応答回数・全体の1日あたりの回数
         'daily_limit_per_user' => (int) env('LINE_AI_DAILY_LIMIT_PER_USER', 20),
         'daily_limit_total' => (int) env('LINE_AI_DAILY_LIMIT_TOTAL', 300),

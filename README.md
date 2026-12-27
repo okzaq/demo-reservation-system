@@ -29,7 +29,7 @@
 
 ### 公式LINE「BARBER KAKU（デモ）」— AIボット（第1段階）
 
-LINE Messaging API で、友だちからのメッセージに AI（Claude Haiku）が答えます。
+LINE Messaging API で、友だちからのメッセージに AI（Claude Haiku 5.5）が答えます。
 
 - **リッチメニュー**: 予約する／予約の確認・キャンセル／メニュー・料金／AIに質問
 - **AI応答（tool use）**: 「明日の午後空いてる？」に、予約画面と同じ空き枠計算（`AvailabilityService`）の実データで回答。
@@ -52,6 +52,7 @@ LINE に接続していない環境では、スタッフの返信は記録だけ
   スタッフ返信も、お客様のメッセージ直後なら Reply で送って通数を節約。Push には `X-Line-Retry-Key` をつけ二重送信を防止
 - **悪用への備え**: AI応答は1人1日の回数上限＋全体の1日上限。店舗に関係ない依頼は断るよう指示。
   道具はすべて読み取り専用（有人切替を除く）。予約の照会は予約番号と電話番号下4桁の両方が必要
+- **途中で切れた答えを送らない**: AIが最後まで書き終えなかったとき（長さの上限・応答の拒否）は、途中の文を送らず定型文で案内
 - **キーなしで動く**: LINE・Anthropic のキーが未設定でも、署名つきのテスト用Webhook（`line:simulate`）で
   Webhook→AI応答（キーワードによるモック）→管理画面までローカルで確認できる
 
@@ -73,7 +74,7 @@ LINE に接続していない環境では、スタッフの返信は記録だけ
 - GitHub Actions による Xserver VPS への自動デプロイ（テスト通過後にrsync + migrate）
 - LINE Messaging API（公式SDKは使わず Laravel の HTTP クライアントで直接呼び出し）
 - Claude API（Anthropic 公式 PHP SDK・tool use）
-- Feature テスト36件（予約の競合・定休日・名寄せ・管理操作・認可、LINEの署名検証・再送・AI応答・回数制限・Push上限 など）
+- Feature テスト42件（予約の競合・定休日・名寄せ・管理操作・認可、LINEの署名検証・再送・AI応答・回数制限・Push上限 など）
 
 ## ローカルで動かす
 
@@ -114,9 +115,9 @@ LINE には送信せず、送信内容はログ（`storage/logs`）と会話ロ�
 | `LINE_BOOKING_URL` | リッチメニュー「予約する」の遷移先（既定は `APP_URL`） |
 | `LINE_PUSH_MONTHLY_LIMIT` / `LINE_PUSH_SAFETY_MARGIN` | Push の月間上限（無料プランは200）と、止めるまでの余白（既定10） |
 | `ANTHROPIC_API_KEY` | Claude API キー（未設定ならモック応答） |
-| `LINE_AI_MODEL` | 既定 `claude-haiku-4-5` |
 | `LINE_AI_DAILY_LIMIT_PER_USER` / `LINE_AI_DAILY_LIMIT_TOTAL` | AI応答の1人1日・全体1日の上限（既定20／300） |
 
+- AIのモデル・`effort`・回答の上限は `config/line.php` で決めます（`.env` では変えられません。`main` へのpushで本番も切り替わります）
 - Webhook URL: `https://<ドメイン>/api/line/webhook`
 - リッチメニューの登録: `php artisan line:richmenu`（画像は `resources/line/richmenu.png`。`--dry-run` で内容確認）
 - 本番ではキューワーカー（`php artisan queue:work`）の常駐と、cron で `php artisan schedule:run` が必要

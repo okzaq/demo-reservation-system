@@ -3,6 +3,7 @@
 namespace App\Services\Line\Ai;
 
 use Anthropic\Client;
+use Anthropic\Messages\Message;
 use Anthropic\Messages\ToolUseBlock;
 use App\Models\LineUser;
 use Carbon\CarbonImmutable;
@@ -25,6 +26,7 @@ BARBER KAKU は自主制作のデモ用に作られた架空の店舗で、実�
 # 答え方
 - LINEのトーク画面で読まれるので、短く（目安150〜200字）、です・ます調で答える。Markdown（**、#、表）は使わない。
 - 空き状況・メニュー・料金・営業時間・お客様の予約内容は、必ず道具で調べた結果だけをもとに答える。推測で答えない。
+- 「はい」「いいえ」で答えられる質問には、結論から書く。続く文と食い違わせない（「駐車場はありますか？」に「はい、ありません」は誤り。「いいえ、ありません」と書く）。
 - 「明日」「今週末」などの日付は、下に示す現在日時から計算する。
 - 予約の確定・変更・キャンセルはこのトークではできない。予約は予約画面のURLを案内し、変更・キャンセルは電話で受け付けていると伝える。
 - 予約の確認には、予約番号と予約時の電話番号の下4桁の両方が必要。足りなければ尋ねる。
@@ -44,22 +46,27 @@ TXT;
         $messages = $this->normalize($history);
         $toolsUsed = [];
         $model = (string) config('line.ai.model');
+        // 道具の往復中は system・tools・前のメッセージを変えない。thinking ブロックを送り返すとき、
+        // それより前の内容が変わっていると API エラーになりうるため、現在日時も最初に1回だけ作る
+        $system = [
+            ['type' => 'text', 'text' => self::SYSTEM_PROMPT],
+            ['type' => 'text', 'text' => '現在日時: ' . CarbonImmutable::now()->isoFormat('YYYY年M月D日(ddd) HH:mm') . '（日本時間）'],
+        ];
+        $tools = $this->tools->definitions();
 
         try {
             for ($round = 0; $round <= (int) config('line.ai.max_tool_rounds'); $round++) {
                 $response = $client->messages->create(
                     model: $model,
                     maxTokens: (int) config('line.ai.max_tokens'),
-                    system: [
-                        ['type' => 'text', 'text' => self::SYSTEM_PROMPT],
-                        ['type' => 'text', 'text' => '現在日時: ' . CarbonImmutable::now()->isoFormat('YYYY年M月D日(ddd) HH:mm') . '（日本時間）'],
-                    ],
-                    tools: $this->tools->definitions(),
+                    outputConfig: ['effort' => (string) config('line.ai.effort')],
+                    system: $system,
+                    tools: $tools,
                     messages: $messages,
                 );
 
                 if ($response->stopReason !== 'tool_use') {
-                    return new AssistantReply($this->text($response->content) ?: self::FALLBACK, toolsUsed: $toolsUsed);
+                    return new AssistantReply($this->answer($response), toolsUsed: $toolsUsed);
                 }
 
                 $results = [];
@@ -81,6 +88,7 @@ TXT;
                     return new AssistantReply('', handoff: true, toolsUsed: $toolsUsed);
                 }
 
+                // thinking ブロックも含めて、受け取ったまま送り返す（空に見えても消さない・並べ替えない）
                 $messages[] = ['role' => 'assistant', 'content' => $response->content];
                 $messages[] = ['role' => 'user', 'content' => $results];
             }
@@ -131,6 +139,26 @@ TXT;
         }
 
         return $messages;
+    }
+
+    /**
+     * お客様に送る文。最後まで書き終えた答えだけを使う。
+     * 途中で切れた文は条件や例外が抜けて誤解を招くため、拒否（refusal）や上限到達（max_tokens）では定型文にする。
+     * API の費用はかかっているので、engine は error にせず1日の回数に数える。
+     */
+    private function answer(Message $response): string
+    {
+        $text = $this->text($response->content);
+        if ($response->stopReason === 'end_turn' && $text !== '') {
+            return $text;
+        }
+
+        Log::warning('[LINE AI] 答えを最後まで得られませんでした', [
+            'stop_reason' => $response->stopReason,
+            'category' => $response->stopDetails?->category,
+        ]);
+
+        return self::FALLBACK;
     }
 
     private function text(array $content): string

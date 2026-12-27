@@ -37,6 +37,10 @@
 - Claude SDK の通信は `Http::buildClient()`（Guzzle）を transporter に渡しているので、テストでは LINE も Claude も `Http::fake` で差し替える
 - **ボットの応答は必ず Reply API**。Push（無料プランは月200通）を使うのはスタッフ返信だけで、`PushQuota` で上限前に止める。
   Push を使う機能を足すときは必ず `PushQuota::canPush()` を通す
+- モデルは `claude-haiku-5-5`、effort は `medium`（`config/line.php`）。どちらかを変えたら、よくある質問・空き確認・答えられない質問の
+  3種類を実APIで確かめる（モデルごとに答え方の癖が変わる。テストは `Http::fake` なので、答えの質は分からない）
+- **道具の往復中は `system`・`tools`・前のメッセージを変えない**（thinking ブロックを送り返すとき、それより前が変わっていると
+  APIエラーになりうる。現在日時も最初に1回だけ作る）
 - AI 応答の回数制限は `AiUsageLimiter`（会話ログの sender=ai の件数で数える）
 - 設定は `config/line.php`。キー類は `.env` だけに置く（リポジトリ・GitHub Secrets に入れない）
 - 本番はキューワーカー常駐と cron（`schedule:run`。`line_webhook_events` を14日で削除）が前提
@@ -57,7 +61,7 @@
 composer install
 php artisan migrate --seed   # SQLite（database/database.sqlite）
 php artisan serve            # http://localhost:8000
-php artisan test             # Feature 36件（うちLINE 24件）
+php artisan test             # Feature 42件（うちLINE 30件）
 php artisan line:simulate "明日の午後空いてる？"   # LINEボットをキーなしで試す
 ```
 
