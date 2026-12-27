@@ -128,6 +128,9 @@ LINE には送信せず、送信内容はログ（`storage/logs`）と会話ロ�
 （[.github/workflows/deploy.yml](.github/workflows/deploy.yml)）。
 必要なSecrets: `VPS_HOST` / `VPS_USER` / `VPS_SSH_KEY` / `VPS_PATH`
 
+公開の最後に、本番の予約画面・管理画面のログイン・LINEの受け口が動いているかを自動で確かめ、異常があれば失敗として知らせます
+（[.github/scripts/smoke-test.sh](.github/scripts/smoke-test.sh)。見るだけで、予約の作成やLINEへの送信はしません。前の版へは自動で戻しません）。
+
 ### 依存ライブラリの自動更新
 
 Dependabot が週1回、更新をなるべく1つのPRにまとめて作ります。パッチ・マイナー更新だけなら、テスト成功後に自動でマージし、

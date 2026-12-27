@@ -70,8 +70,13 @@ jobs:
             php artisan db:seed --class=LineDemoSeeder --force &&
             php artisan config:cache && php artisan route:cache && php artisan view:cache &&
             php artisan queue:restart &&
-            chown -R www-data:www-data storage bootstrap/cache
+            chown -R www-data:www-data storage bootstrap/cache &&
+            php artisan config:show line.ai.model
           "
+
+      # 失敗したら公開を「失敗」にして知らせる（自動では前の版に戻さない）
+      - name: Check site
+        run: bash .github/scripts/smoke-test.sh https://demo-reservation.okzaq.net
 
   # 自動マージからの起動では、失敗してもGitHubからメールが届かない（起動した人＝ボットに送られるため）。
   # 代わりに、もとのPRへコメントして持ち主に知らせる
