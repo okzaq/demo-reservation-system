@@ -14,6 +14,9 @@ class LineMessage extends Model
         'meta' => 'array',
     ];
 
+    /** 「スタッフにおつなぎします」の返信。これを送ってもスタッフの対応待ちは続く */
+    public const HANDOFF = 'handoff';
+
     public const SENDERS = [
         'user' => 'お客様',
         'ai' => 'AI',

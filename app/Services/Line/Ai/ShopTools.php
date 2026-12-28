@@ -2,10 +2,12 @@
 
 namespace App\Services\Line\Ai;
 
+use App\Models\Customer;
 use App\Models\LineUser;
 use App\Models\Reservation;
 use App\Models\Service;
 use App\Services\AvailabilityService;
+use App\Services\Line\Liff;
 use Carbon\CarbonImmutable;
 use Throwable;
 
@@ -22,7 +24,6 @@ class ShopTools
     public const FAQ = [
         '支払い方法' => '現金・クレジットカード・QRコード決済（PayPay等）がご利用いただけます。',
         '駐車場' => '専用駐車場はありません。近隣のコインパーキングをご利用ください。',
-        '予約の変更・キャンセル' => '前日までにお電話でご連絡ください（デモのため実際の電話番号はありません）。当日のキャンセルもお電話で承ります。',
         '遅刻' => '15分以上遅れる場合はお電話ください。後のご予約状況によりメニューを短くさせていただく場合があります。',
         'お子様' => '小学生以上のお子様のカットを承っています（メニューは大人と同じです）。',
         '席数' => '1席・スタッフ1名の完全予約制です。',
@@ -66,8 +67,13 @@ class ShopTools
                 'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()],
             ],
             [
+                'name' => 'list_my_reservations',
+                'description' => 'いま話しているお客様がLINEから取った、これからの予約を調べる。「私の予約は？」「予約をキャンセルしたい」などでは、まずこの道具を使う。予約番号は要らない。',
+                'inputSchema' => ['type' => 'object', 'properties' => new \stdClass()],
+            ],
+            [
                 'name' => 'lookup_reservation',
-                'description' => 'お客様本人の予約を確認する。本人確認のため、予約番号（Rから始まる8文字）と予約時の電話番号の下4桁の両方が必要。どちらかが分からない場合は道具を使わず、お客様に尋ねること。',
+                'description' => 'Webで取った予約を確認する（list_my_reservations で見つからないときに使う）。本人確認のため、予約番号（Rから始まる8文字）と予約時の電話番号の下4桁の両方が必要。どちらかが分からない場合は道具を使わず、お客様に尋ねること。',
                 'inputSchema' => [
                     'type' => 'object',
                     'properties' => [
@@ -103,7 +109,8 @@ class ShopTools
                 'search_availability' => $this->searchAvailability($input),
                 'get_menu' => $this->menu(),
                 'get_shop_faq' => $this->faq(),
-                'lookup_reservation' => $this->lookupReservation($input),
+                'list_my_reservations' => $this->myReservations($user),
+                'lookup_reservation' => $this->lookupReservation($input, $user),
                 self::HANDOFF => $this->handoff($input, $user),
                 default => ['error' => "不明な道具です: {$name}"],
             };
@@ -197,37 +204,67 @@ class ShopTools
             '営業時間' => sprintf('%d:00〜%d:00（最終受付はメニューの所要時間により異なります）',
                 AvailabilityService::OPEN_HOUR, AvailabilityService::CLOSE_HOUR),
             '定休日' => $weekdays[AvailabilityService::CLOSED_WEEKDAY] . '曜日',
+            '予約の変更・キャンセル' => $this->cancelGuide(),
             '予約' => '完全予約制。予約画面から' . AvailabilityService::BOOKABLE_DAYS . '日先まで予約できます: ' . $this->bookingUrl(),
         ] + self::FAQ;
     }
 
-    public function lookupReservation(array $input): array
+    public function lookupReservation(array $input, LineUser $user): array
     {
-        $code = strtoupper(trim((string) ($input['reservation_code'] ?? '')));
-        $last4 = preg_replace('/\D/', '', mb_convert_kana((string) ($input['phone_last4'] ?? ''), 'n'));
+        $code = trim((string) ($input['reservation_code'] ?? ''));
+        $last4 = Customer::normalizePhone((string) ($input['phone_last4'] ?? ''));
 
         if ($code === '' || strlen($last4) !== 4) {
             return ['error' => '予約番号と電話番号の下4桁の両方が必要です'];
         }
 
-        $reservation = Reservation::with(['customer', 'service'])->where('code', $code)->first();
-        if (! $reservation || ! str_ends_with($reservation->customer->phone, $last4)) {
+        $reservation = Reservation::findByCodeAndPhone($code, $last4);
+        if (! $reservation) {
             // どちらが違うかは教えない（総当たりで予約番号を探られないように）
             return ['found' => false, 'message' => '予約番号と電話番号の組み合わせに一致する予約が見つかりません'];
         }
 
         return [
             'found' => true,
-            'reservation' => [
-                'code' => $reservation->code,
-                'menu' => $reservation->service->name,
-                'date' => $reservation->date->isoFormat('YYYY年M月D日(ddd)'),
-                'time' => "{$reservation->starts_at}〜{$reservation->ends_at}",
-                'price_yen_tax_included' => $reservation->service->price,
-                'status' => $reservation->statusLabel(),
-            ],
-            'note' => '変更・キャンセルはお電話で受け付けています（LINEからのキャンセル受付は準備中）',
+            'reservation' => $this->describe($reservation, $user),
+            'cancel_guide' => $this->cancelGuide(needsRegistration: $reservation->line_user_id !== $user->id),
         ];
+    }
+
+    /** いま話している人がLINEから取った、これからの予約 */
+    public function myReservations(LineUser $user): array
+    {
+        $reservations = $user->reservations()->upcoming()->with('service')->limit(5)->get();
+
+        return [
+            'reservations' => $reservations->map(fn (Reservation $r) => $this->describe($r, $user))->all(),
+            'cancel_guide' => $this->cancelGuide(),
+        ] + ($reservations->isEmpty()
+            ? ['note' => 'LINEから取った、これからの予約はない。Webで取った予約は、予約番号と電話番号の下4桁を聞いて lookup_reservation で調べる']
+            : []);
+    }
+
+    private function describe(Reservation $reservation, LineUser $user): array
+    {
+        return [
+            'code' => $reservation->code,
+            'menu' => $reservation->service->name,
+            'date' => $reservation->date->isoFormat('YYYY年M月D日(ddd)'),
+            'time' => "{$reservation->starts_at}〜{$reservation->ends_at}",
+            'price_yen_tax_included' => $reservation->service->price,
+            'status' => $reservation->statusLabel(),
+            'cancellable_online' => Liff::enabled() && $reservation->line_user_id === $user->id && $reservation->isCancellableOnline(),
+        ];
+    }
+
+    /** 予約の変更・キャンセルの案内（AI はキャンセルを実行できないので、画面か電話へ案内する） */
+    private function cancelGuide(bool $needsRegistration = false): string
+    {
+        return Liff::enabled()
+            ? 'キャンセルは前日まで、次の画面でお客様ご自身に行っていただく: ' . Liff::url('reservations')
+                . ($needsRegistration ? ' この予約はWebで取ったものなので、先にその画面の「Webで取った予約をLINEに登録する」で、予約番号と電話番号の下4桁を入れて登録する。' : '')
+                . ' 日時の変更は、キャンセルしてから予約を取り直す。当日のキャンセルはお電話で承る（デモのため実際の電話番号はない）。'
+            : '前日までにお電話でご連絡ください（デモのため実際の電話番号はありません）。当日のキャンセルもお電話で承ります。';
     }
 
     private function handoff(array $input, LineUser $user): array
@@ -248,6 +285,6 @@ class ShopTools
 
     public function bookingUrl(): string
     {
-        return (string) config('line.booking_url');
+        return Liff::enabled() ? Liff::url('booking') : (string) config('line.booking_url');
     }
 }

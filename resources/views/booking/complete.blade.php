@@ -14,6 +14,17 @@
   <p class="disclaimer">
     確認メールを送信しました（デモのため実送信はせず、管理画面の「送信メール」に記録されます）。
   </p>
+  @if ($lineUser)
+    @if ($lineNotice)
+      <p>LINEのトークにも、受付のお知らせをお送りします。</p>
+    @elseif (! $lineUser->canReceive() && config('line.add_friend_url'))
+      <p>
+        公式LINE（デモ）を友だち追加すると、確定と前日のお知らせが届きます。<br>
+        <a class="btn small line" href="{{ config('line.add_friend_url') }}">友だち追加する</a>
+      </p>
+    @endif
+    <a class="btn" href="{{ route('line.reservations') }}">予約の確認・キャンセル</a>
+  @endif
   <a class="btn secondary" href="{{ route('booking.index') }}">トップへ戻る</a>
 </div>
 @endsection

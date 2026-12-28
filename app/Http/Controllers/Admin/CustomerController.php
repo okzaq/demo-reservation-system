@@ -36,7 +36,7 @@ class CustomerController extends Controller
     public function show(Customer $customer)
     {
         return view('admin.customers.show', [
-            'customer' => $customer,
+            'customer' => $customer->load('lineUsers'),
             'history' => $customer->reservations()
                 ->with('service')
                 ->orderByDesc('date')

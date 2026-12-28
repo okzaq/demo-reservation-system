@@ -47,8 +47,25 @@ class PushQuota
         return max(0, $this->stopAt() - $this->usedThisMonth());
     }
 
-    public function canPush(): bool
+    /**
+     * Push を送ってよいか。
+     * $important は、届かないとお客様が困るお知らせ（確定・お店からのキャンセル・前日）。残しておいた余白も使える。
+     */
+    public function canPush(bool $important = false): bool
     {
-        return $this->remaining() > 0;
+        return $important
+            ? $this->usedThisMonth() < $this->limit()
+            : $this->remaining() > 0;
+    }
+
+    /** スタッフ返信に使える、きょうの残り。公開デモの管理画面から、だれかが通数を使い切らないようにする */
+    public function staffRemainingToday(): int
+    {
+        $used = LineMessage::where('delivery', 'push')->where('sender', 'staff')
+            ->where('status', LineMessagingClient::SENT)
+            ->where('created_at', '>=', today())
+            ->count();
+
+        return min($this->remaining(), max(0, (int) config('line.push.staff_daily_limit') - $used));
     }
 }

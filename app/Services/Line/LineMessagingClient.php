@@ -73,6 +73,27 @@ class LineMessagingClient
         return $response?->successful() ? $response->json() : null;
     }
 
+    /** 友だちか（ブロック中も「友だちでない」になる）。確かめられなければ null */
+    public function isFriend(string $userId): ?bool
+    {
+        if (! $this->isConfigured()) {
+            return null;
+        }
+        $response = rescue(fn () => $this->request()->get('/v2/bot/profile/' . urlencode($userId)), report: false);
+
+        return match (true) {
+            $response?->successful() => true,
+            $response?->status() === 404 => false,
+            default => null,
+        };
+    }
+
+    /** Push するメッセージの形が正しいかを LINE に確かめてもらう（だれにも送らない）。問題があれば例外 */
+    public function validatePush(array $messages): void
+    {
+        $this->ensure($this->request()->post('/v2/bot/message/validate/push', ['messages' => $messages]), 'お知らせの形の検証');
+    }
+
     /** 今月すでに使った通数（LINE側の集計）。取れなければ null */
     public function monthlyUsage(): ?int
     {
@@ -132,6 +153,11 @@ class LineMessagingClient
         }
 
         return $this->ensure($response, '既定のリッチメニューの取得')->json('richMenuId');
+    }
+
+    public function richMenu(string $richMenuId): array
+    {
+        return $this->ensure($this->request()->get('/v2/bot/richmenu/' . $richMenuId), 'リッチメニューの取得')->json();
     }
 
     // ---- Webhook の状態（line:check で使う） ----

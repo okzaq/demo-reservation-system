@@ -32,6 +32,8 @@
           <td>
             @if ($u->isBlocked())
               <span class="chip cancelled">ブロック</span>
+            @elseif (! $u->canReceive())
+              <span class="chip cancelled">{{ $u->friendLabel() }}</span>
             @elseif ($u->isWaitingForStaff())
               <span class="chip waiting">対応待ち</span>
             @elseif (! $u->ai_enabled)

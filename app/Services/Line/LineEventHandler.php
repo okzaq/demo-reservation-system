@@ -4,6 +4,7 @@ namespace App\Services\Line;
 
 use App\Models\LineMessage;
 use App\Models\LineUser;
+use App\Models\Reservation;
 use App\Services\Line\Ai\AssistantReply;
 use App\Services\Line\Ai\ShopAssistant;
 use App\Services\Line\Ai\ShopTools;
@@ -14,7 +15,7 @@ use App\Services\Line\Ai\ShopTools;
  */
 class LineEventHandler
 {
-    public const GREETING = "友だち追加ありがとうございます。\n理容室 BARBER KAKU の公式LINE（自主制作デモ）です。\n\n下のメニューから予約・料金の確認ができます。「明日の午後空いてる？」のように送ると、AIが空き状況などにお答えします。\n\n※架空の店舗のデモです。本物の氏名・電話番号などの個人情報は送らないでください。";
+    public const GREETING = "友だち追加ありがとうございます。\n理容室 BARBER KAKU の公式LINE（自主制作デモ）です。\n\n下のメニューから予約・料金の確認ができます。「明日の午後空いてる？」のように送ると、AIが空き状況などにお答えします。\n\n※架空の店舗のデモです。送られた内容とLINEの表示名は、公開しているデモの管理画面に表示されます。本物の氏名・電話番号などの個人情報は送らないでください。";
     public const HANDOFF_MESSAGE = "担当スタッフにおつなぎします。スタッフからこのトークでお返事しますので、少々お待ちください。\n（自主制作デモのため、お返事できない場合があります）";
     public const USER_LIMIT_MESSAGE = "本日のAIへのご質問は上限に達しました。明日またお試しください。\nメニュー・料金とご予約は、下のメニューからいつでもご覧いただけます。";
     public const TOTAL_LIMIT_MESSAGE = "ただいまAIへのご質問が混み合っているため、本日の受付を終了しました。\nメニュー・料金とご予約は、下のメニューからご覧いただけます。";
@@ -47,8 +48,9 @@ class LineEventHandler
 
     private function follow(array $event, string $userId): void
     {
-        $user = LineUser::firstOrNew(['line_user_id' => $userId]);
-        $user->fill(['status' => 'active', 'followed_at' => now(), 'unfollowed_at' => null]);
+        // 予約画面（LIFF）のログインと同時に来ることがあるので、LINE に問い合わせる前に行を作っておく
+        $user = LineUser::firstOrCreate(['line_user_id' => $userId]);
+        $user->update(['status' => 'active', 'followed_at' => now(), 'unfollowed_at' => null]);
         if ($profile = $this->line->profile($userId)) {
             $user->display_name = (string) ($profile['displayName'] ?? '');
             $user->picture_url = (string) ($profile['pictureUrl'] ?? '');
@@ -119,7 +121,7 @@ class LineEventHandler
         $meta = ['engine' => $answer->engine, 'tools' => $answer->toolsUsed];
 
         if ($answer->handoff) {
-            $this->reply($user, $replyToken, self::HANDOFF_MESSAGE, 'ai', $meta + ['handoff' => true]);
+            $this->reply($user, $replyToken, self::HANDOFF_MESSAGE, 'ai', $meta + ['handoff' => true], type: LineMessage::HANDOFF);
 
             return;
         }
@@ -139,13 +141,41 @@ class LineEventHandler
 
         match ($action) {
             'menu' => $this->reply($user, $replyToken, $this->menuText(), 'system'),
-            'my_reservation' => $this->reply($user, $replyToken,
-                "予約の確認は、予約番号（Rから始まる8文字）と、予約時の電話番号の下4桁を送ってください。\n例：RAB12CD3 1234\n\n変更・キャンセルはお電話で承っています（LINEからのキャンセル受付は準備中です）。", 'system'),
+            'my_reservation' => $this->myReservations($user, $replyToken),
             'ask_ai' => $this->reply($user, $replyToken,
                 "ご質問をどうぞ。AIが空き状況・メニュー・お店のことにお答えします。\n人と話したいときは「スタッフと話したい」と送ってください。", 'system',
                 quickReplies: ['明日の午後空いてる？', '料金を教えて', '駐車場はある？']),
             default => null,
         };
+    }
+
+    /** 「予約の確認・キャンセル」：LINEから取った予約を見せ、キャンセルは予約の画面で受ける */
+    private function myReservations(LineUser $user, ?string $replyToken): void
+    {
+        $byCode = '予約番号（Rから始まる8文字）と、予約時の電話番号の下4桁を送ってください。' . "\n例：RAB12CD3 1234";
+
+        if (! Liff::enabled()) {
+            $this->reply($user, $replyToken, "予約の確認は、{$byCode}\n\n変更・キャンセルはお電話で承っています。", 'system');
+
+            return;
+        }
+
+        $reservations = $user->reservations()->upcoming()->with('service')->limit(5)->get();
+        if ($reservations->isEmpty()) {
+            $url = Liff::url('reservations');
+            $this->reply($user, $replyToken,
+                "LINEから取った、これからのご予約はありません。\n\nWebで取ったご予約は、{$byCode}\n\n下の画面で登録すると、LINEでキャンセルでき、前日のお知らせも届きます。\n{$url}", 'system');
+
+            return;
+        }
+
+        $title = "これからのご予約（{$reservations->count()}件）";
+        $lead = 'キャンセルは前日まで、下のボタンから承ります。';
+        $text = $reservations
+            ->map(fn (Reservation $r) => "・{$r->dateTimeLabel()} {$r->service->name}（{$r->statusLabel()}・{$r->code}）")
+            ->prepend($title)->push($lead)->implode("\n");
+        $this->reply($user, $replyToken, $text, 'system',
+            flex: ReservationMessage::flex($title, $title, $lead, $reservations->all(), ['予約の確認・キャンセル', 'reservations']));
     }
 
     // ---- 共通 ----
@@ -159,8 +189,8 @@ class LineEventHandler
                 'picture_url' => (string) ($profile['pictureUrl'] ?? ''),
             ]);
         }
-        // メッセージが届いた＝友だち状態に戻っている
-        if ($user->isBlocked()) {
+        // メッセージが届いた＝こちらからも送れる状態になっている
+        if (! $user->canReceive()) {
             $user->update(['status' => 'active', 'unfollowed_at' => null]);
         }
 
@@ -171,7 +201,7 @@ class LineEventHandler
     private function history(LineUser $user): array
     {
         return LineMessage::where('line_user_id', $user->id)
-            ->whereIn('message_type', ['text'])
+            ->whereIn('message_type', ['text', LineMessage::HANDOFF])
             ->latest('id')
             ->limit((int) config('line.ai.history_messages'))
             ->get()
@@ -193,11 +223,12 @@ class LineEventHandler
         return "メニュー・料金（税込）\n{$lines}\n\nご予約はこちら\n{$this->tools->bookingUrl()}";
     }
 
-    /** Reply API で返信し、会話ログに残す */
-    private function reply(LineUser $user, ?string $replyToken, string $text, string $sender, array $meta = [], array $quickReplies = []): void
+    /** Reply API で返信し、会話ログに残す。$flex があれば LINE にはそちらを送り、ログには $text を残す */
+    private function reply(LineUser $user, ?string $replyToken, string $text, string $sender, array $meta = [], array $quickReplies = [],
+        string $type = 'text', ?array $flex = null): void
     {
         $text = mb_substr($text, 0, 5000); // LINE のテキストの上限
-        $message = ['type' => 'text', 'text' => $text];
+        $message = $flex ?? ['type' => 'text', 'text' => $text];
         if ($quickReplies) {
             $message['quickReply'] = ['items' => array_map(fn ($label) => [
                 'type' => 'action',
@@ -207,7 +238,7 @@ class LineEventHandler
 
         $status = $replyToken ? $this->line->reply($replyToken, [$message]) : LineMessagingClient::FAILED;
 
-        $this->record($user, 'out', $sender, 'text', $text, 'reply', $status, meta: $meta ?: null);
+        $this->record($user, 'out', $sender, $type, $text, 'reply', $status, meta: $meta ?: null);
     }
 
     private function record(LineUser $user, string $direction, string $sender, string $type, string $text,

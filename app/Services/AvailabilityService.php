@@ -85,6 +85,15 @@ class AvailabilityService
         return $this->fits($startsAt, $service->duration_minutes, $this->bookedIntervals($date));
     }
 
+    /** キャンセル済みの予約の時間が、いまも空いているか（キャンセルを取り消せるか） */
+    public function isStillFree(Reservation $reservation): bool
+    {
+        $start = $reservation->startsAtDateTime();
+        $minutes = (int) $start->diffInMinutes($start->setTimeFromTimeString($reservation->ends_at));
+
+        return $this->fits($start, $minutes, $this->bookedIntervals($start->startOfDay()));
+    }
+
     /** @param list<array{0: CarbonImmutable, 1: CarbonImmutable}> $booked */
     private function fits(CarbonImmutable $start, int $minutes, array $booked): bool
     {

@@ -44,14 +44,15 @@ class LineDemoSeeder extends Seeder
             'last_message_at' => $start->addMinutes($count - 1),
         ]);
 
-        foreach ($conversation['messages'] as $i => [$sender, $text]) {
+        foreach ($conversation['messages'] as $i => $row) {
+            [$sender, $text, $type] = $row + [2 => 'text'];
             $message = $user->messages()->make([
                 'direction' => $sender === 'user' ? 'in' : 'out',
                 'sender' => $sender,
-                'message_type' => 'text',
+                'message_type' => $type,
                 'text' => $text,
                 // 見本なのでLINEには送っていない。画面でも「未送信（LINE未接続）」と出る
-                'delivery' => $sender === 'user' ? null : 'reply',
+                'delivery' => $sender === 'user' ? null : ($type === 'notice' ? 'push' : 'reply'),
                 'status' => $sender === 'user' ? null : 'dry_run',
             ]);
             $message->created_at = $message->updated_at = $start->addMinutes($i);
@@ -84,6 +85,18 @@ class LineDemoSeeder extends Seeder
                     ['staff', 'お問い合わせありがとうございます。低刺激の薬剤もございます。当日、頭皮の状態を拝見してからご提案しますね。'],
                     ['user', '安心しました。ありがとうございます！'],
                     ['staff', 'ご来店をお待ちしております。'],
+                ],
+            ],
+            // LINEから予約し、お知らせを受け取った会話
+            'sample-4' => [
+                'name' => '見本 りく',
+                'start' => '-1 day 11:30',
+                'messages' => [
+                    ['user', '土曜の午前中は空いていますか？'],
+                    ['ai', 'はい、土曜の午前は 10:00 と 11:00 からお取りいただけます。ご予約は、下のメニューの「予約する」からどうぞ。'],
+                    ['user', '［LINEから予約］土曜 10:00〜10:30 カット', 'booking'],
+                    ['system', "ご予約を受け付けました\nお店で確認できしだい、確定のお知らせをお送りします。\n\n日時：土曜 10:00〜10:30\nメニュー：カット\n料金：¥4,400（税込）", 'notice'],
+                    ['system', "ご予約が確定しました\n当日お会いできるのを楽しみにしております。\n\n日時：土曜 10:00〜10:30\nメニュー：カット", 'notice'],
                 ],
             ],
             // 対応待ち（スタッフの返信がまだ）

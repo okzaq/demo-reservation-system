@@ -26,12 +26,12 @@ class LineRichMenu
         return [
             'size' => ['width' => 2500, 'height' => 1686],
             'selected' => true, // 最初から開いた状態で表示する
-            'name' => 'BARBER KAKU デモ v1',
+            'name' => 'BARBER KAKU デモ v2',
             'chatBarText' => 'メニュー',
             'areas' => [
                 [
                     'bounds' => ['x' => 0, 'y' => 0, 'width' => $w, 'height' => $h],
-                    // 第2段階で LIFF の URL に置き換える
+                    // LIFF を設定していれば、LINEの中で予約画面が開く
                     'action' => ['type' => 'uri', 'label' => '予約する', 'uri' => $bookingUrl],
                 ],
                 [

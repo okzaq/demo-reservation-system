@@ -2,10 +2,10 @@
 
 namespace App\Services\Line;
 
+use App\Exceptions\UserFacingException;
 use App\Models\LineMessage;
 use App\Models\LineUser;
 use Illuminate\Support\Str;
-use RuntimeException;
 
 /**
  * 管理画面からのスタッフ返信。
@@ -21,11 +21,11 @@ class StaffReplySender
     {
     }
 
-    /** @throws RuntimeException 送れないとき（ブロック中・Push上限・送信失敗） */
+    /** @throws UserFacingException 送れないとき（ブロック中・Push上限・送信失敗） */
     public function send(LineUser $user, string $text): LineMessage
     {
-        if ($user->isBlocked()) {
-            throw new RuntimeException('ブロックされているため送信できません');
+        if (! $user->canReceive()) {
+            throw new UserFacingException($user->isBlocked() ? 'ブロックされているため送信できません' : '友だち追加されていないため送信できません');
         }
 
         $message = ['type' => 'text', 'text' => $text];
@@ -47,7 +47,7 @@ class StaffReplySender
         $user->update(['last_message_at' => now()]);
 
         if ($status === LineMessagingClient::FAILED) {
-            throw new RuntimeException('LINEへの送信に失敗しました（ログを確認してください）');
+            throw new UserFacingException('LINEへの送信に失敗しました（ログを確認してください）');
         }
 
         return $log;
@@ -78,8 +78,11 @@ class StaffReplySender
     /** @return array{0: string, 1: string} */
     private function push(LineUser $user, array $message): array
     {
+        if ($this->quota->canPush() && $this->quota->staffRemainingToday() === 0) {
+            throw new UserFacingException('スタッフ返信の本日の送信数が上限に達しました。お客様からのメッセージ直後なら無料の返信で送れます。');
+        }
         if (! $this->quota->canPush()) {
-            throw new RuntimeException(sprintf(
+            throw new UserFacingException(sprintf(
                 '今月の Push 送信数が上限に近いため送信を止めています（%d / %d 通）。お客様からのメッセージ直後なら無料の返信で送れます。',
                 $this->quota->usedThisMonth(), $this->quota->limit(),
             ));

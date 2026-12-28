@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Admin;
 
+use App\Exceptions\UserFacingException;
 use App\Http\Controllers\Controller;
 use App\Models\LineUser;
 use App\Services\Line\AiUsageLimiter;
@@ -9,7 +10,6 @@ use App\Services\Line\LineMessagingClient;
 use App\Services\Line\PushQuota;
 use App\Services\Line\StaffReplySender;
 use Illuminate\Http\Request;
-use RuntimeException;
 
 /** 管理画面：LINE会話の一覧・履歴、有人対応の切り替え、スタッフ返信 */
 class LineConversationController extends Controller
@@ -26,7 +26,7 @@ class LineConversationController extends Controller
         $filter = (string) $request->query('filter', '');
 
         $users = LineUser::query()
-            ->with('latestMessage')
+            ->with(['latestMessage', 'latestTalk'])
             ->when($filter === 'waiting', fn ($q) => $q->waitingForStaff())
             ->when($filter === 'human', fn ($q) => $q->where('ai_enabled', false)->where('status', 'active'))
             ->when($filter === 'blocked', fn ($q) => $q->where('status', 'blocked'))
@@ -54,9 +54,11 @@ class LineConversationController extends Controller
         $messages = $lineUser->messages()->latest('id')->limit(200)->get()->reverse()->values();
 
         return view('admin.line.show', [
-            'user' => $lineUser,
+            'user' => $lineUser->load('customer'),
+            'reservations' => $lineUser->reservations()->with(['service', 'notices'])
+                ->orderByDesc('date')->orderByDesc('starts_at')->limit(10)->get(),
+            'staffRemaining' => $quota->staffRemainingToday(),
             'messages' => $messages,
-            'pushRemaining' => $quota->remaining(),
             'aiToday' => $limiter->userToday($lineUser),
             'aiLimit' => (int) config('line.ai.daily_limit_per_user'),
         ]);
@@ -83,7 +85,7 @@ class LineConversationController extends Controller
 
         try {
             $log = $sender->send($lineUser, trim($validated['text']));
-        } catch (RuntimeException $e) {
+        } catch (UserFacingException $e) {
             return back()->withInput()->with('error', $e->getMessage());
         }
 

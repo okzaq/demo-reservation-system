@@ -2,6 +2,7 @@
 
 namespace App\Console\Commands;
 
+use App\Services\Line\Ai\ShopTools;
 use App\Services\Line\LineMessagingClient;
 use App\Services\Line\LineRichMenu;
 use Illuminate\Console\Command;
@@ -23,9 +24,9 @@ class LineRichMenuCommand extends Command
 
     protected $description = 'リッチメニュー（予約する／予約の確認・キャンセル／メニュー・料金／AIに質問）を LINE に登録する';
 
-    public function handle(LineMessagingClient $line): int
+    public function handle(LineMessagingClient $line, ShopTools $tools): int
     {
-        $definition = LineRichMenu::definition((string) config('line.booking_url'));
+        $definition = LineRichMenu::definition($tools->bookingUrl());
         $image = $this->option('image') ?: base_path(LineRichMenu::IMAGE_PATH);
 
         if (! is_file($image)) {

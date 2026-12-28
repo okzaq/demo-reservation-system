@@ -22,7 +22,7 @@ class LineDemoSeederTest extends TestCase
         $messages = LineMessage::count();
         $this->seed(LineDemoSeeder::class);
 
-        $this->assertSame(4, LineUser::count());
+        $this->assertSame(5, LineUser::count());
         $this->assertSame($messages, LineMessage::count());
         $this->assertSame(1, $real->messages()->count());
         $this->assertSame(1, LineUser::query()->waitingForStaff()->count());

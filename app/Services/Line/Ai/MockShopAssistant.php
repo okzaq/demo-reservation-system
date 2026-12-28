@@ -39,10 +39,19 @@ class MockShopAssistant implements ShopAssistant
             }
             $r = $this->tools->run('lookup_reservation', ['reservation_code' => $code[1], 'phone_last4' => $last4[1]], $user);
             $body = ($r['found'] ?? false)
-                ? "ご予約を確認しました。\n{$r['reservation']['date']} {$r['reservation']['time']}\n{$r['reservation']['menu']}（{$r['reservation']['status']}）\n変更・キャンセルはお電話でお願いします。"
+                ? "ご予約を確認しました。\n{$r['reservation']['date']} {$r['reservation']['time']}\n{$r['reservation']['menu']}（{$r['reservation']['status']}）\n{$r['cancel_guide']}"
                 : '予約番号と電話番号の組み合わせに一致する予約が見つかりませんでした。もう一度ご確認ください。';
 
             return $this->reply($body, ['lookup_reservation']);
+        }
+
+        if (preg_match('/(私の予約|予約.*(確認|キャンセル|変更|いつ))/u', $t)) {
+            $r = $this->tools->run('list_my_reservations', [], $user);
+            $lines = collect($r['reservations'] ?? [])->map(fn ($v) => "・{$v['date']} {$v['time']} {$v['menu']}（{$v['status']}）")->implode("\n");
+
+            return $this->reply($lines === ''
+                ? 'LINEから取った、これからのご予約はありません。Webで取ったご予約は、予約番号と電話番号の下4桁を送ってください。'
+                : "これからのご予約です。\n{$lines}\n{$r['cancel_guide']}", ['list_my_reservations']);
         }
 
         if (preg_match('/(空い|空き|あいて|あいてる|予約でき|取れ)/u', $t)) {

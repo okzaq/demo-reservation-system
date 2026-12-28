@@ -10,7 +10,7 @@
       @if ($user->isBlocked())
         <span class="chip cancelled">ブロック中</span>（{{ $user->unfollowed_at?->isoFormat('M/D HH:mm') }}〜）
       @else
-        <span class="chip confirmed">友だち</span>
+        <span class="chip {{ $user->canReceive() ? 'confirmed' : 'cancelled' }}">{{ $user->friendLabel() }}</span>
       @endif
     </dd>
     <dt>応答モード</dt>
@@ -29,9 +29,43 @@
       </form>
     </dd>
     <dt>本日のAI応答</dt><dd>{{ $aiToday }} / {{ $aiLimit }} 回</dd>
-    <dt>LINE userId</dt><dd><code>{{ $user->line_user_id }}</code></dd>
+    <dt>顧客カルテ</dt>
+    <dd>
+      @if ($user->customer)
+        <a href="{{ route('admin.customers.show', $user->customer) }}">{{ $user->customer->name }} 様</a>
+        <span class="disclaimer">（予約で入力した電話番号で結びつけています）</span>
+      @else
+        —
+      @endif
+    </dd>
+    {{-- 公開デモの管理画面なので、userId は末尾だけ出す --}}
+    <dt>LINE userId</dt><dd><code>…{{ substr($user->line_user_id, -6) }}</code></dd>
   </dl>
 </div>
+
+@if ($reservations->isNotEmpty())
+  <div class="card">
+    <h2>LINEから取った予約</h2>
+    <div class="table-scroll">
+      <table>
+        <thead><tr><th>日時</th><th>メニュー</th><th>状態</th><th>予約番号</th><th>LINEでのお知らせ</th></tr></thead>
+        <tbody>
+          @foreach ($reservations as $r)
+            <tr>
+              <td>{{ $r->dateTimeLabel() }}</td>
+              <td>{{ $r->service->name }}</td>
+              <td><span class="chip {{ $r->status }}">{{ $r->statusLabel() }}</span></td>
+              <td>{{ $r->code }}</td>
+              <td class="preview">
+                @forelse ($r->notices as $notice)<div>{{ $notice->label() }}</div>@empty — @endforelse
+              </td>
+            </tr>
+          @endforeach
+        </tbody>
+      </table>
+    </div>
+  </div>
+@endif
 
 <div class="card">
   <h2>会話</h2>
@@ -60,12 +94,12 @@
       @foreach ($errors->all() as $error)<li>{{ $error }}</li>@endforeach
     </ul>
   @endif
-  @if ($user->isBlocked())
-    <p class="disclaimer">ブロックされているため送信できません。</p>
+  @if (! $user->canReceive())
+    <p class="disclaimer">{{ $user->friendLabel() }}のため送信できません。</p>
   @else
     <p class="disclaimer">
       お客様のメッセージから{{ \App\Services\Line\StaffReplySender::REPLY_TOKEN_TTL_SECONDS }}秒以内（有人対応中）なら無料の返信（Reply）で、それ以外は Push で送ります。
-      今月の Push はあと {{ $pushRemaining }} 通まで送れます。返信するとこの会話は有人対応に切り替わります。
+      Push は、きょうはあと {{ $staffRemaining }} 通まで送れます。返信するとこの会話は有人対応に切り替わります。
     </p>
     <form class="stack" method="POST" action="{{ route('admin.line.reply', $user) }}">
       @csrf

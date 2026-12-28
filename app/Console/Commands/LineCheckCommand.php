@@ -2,7 +2,13 @@
 
 namespace App\Console\Commands;
 
+use App\Models\Reservation;
+use App\Models\ReservationNotice;
+use App\Models\Service;
+use App\Services\Line\Ai\ShopTools;
+use App\Services\Line\Liff;
 use App\Services\Line\LineMessagingClient;
+use App\Services\Line\ReservationMessage;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
@@ -23,16 +29,21 @@ class LineCheckCommand extends Command
 
     protected $description = '公式LINEのボットが返事をできる状態か（キー・Webhook・AI・キューワーカー）を確かめる';
 
-    public function handle(LineMessagingClient $line): int
+    public function handle(LineMessagingClient $line, ShopTools $tools): int
     {
         // どれか1つがだめでも、残りも確かめて一度に知らせる
         $results = [
             $this->check('キーの設定', $this->keys(...)),
             $this->check('LINEのWebhook', fn () => $this->webhook($line)),
-            $this->check('リッチメニュー', fn () => $line->defaultRichMenuId() ? null : '登録されていません（php artisan line:richmenu で登録）'),
+            $this->check('リッチメニュー', fn () => $this->richMenu($line, $tools)),
+            $this->check('予約のお知らせの形', fn () => $this->notices($line)),
             $this->check('AIのキーとモデル', $this->ai(...)),
             $this->check('キューワーカー', $this->worker(...)),
         ];
+
+        if (! Liff::enabled()) {
+            $this->line('--   LINEからの予約: LINE_LIFF_ID が未設定のため、使えない状態です');
+        }
 
         return in_array(false, $results, true) ? self::FAILURE : self::SUCCESS;
     }
@@ -83,6 +94,37 @@ class LineCheckCommand extends Command
         $test = $line->testWebhook();
 
         return $test['success'] ? null : "LINEからの接続テストに失敗しました（{$test['statusCode']} {$test['reason']}）";
+    }
+
+    private function richMenu(LineMessagingClient $line, ShopTools $tools): ?string
+    {
+        $id = $line->defaultRichMenuId();
+        if (! $id) {
+            return '登録されていません（php artisan line:richmenu で登録）';
+        }
+
+        // LIFF ID などを変えたあとに登録し直していないと、ボタンが前の画面を開いてしまう
+        $registered = collect($line->richMenu($id)['areas'] ?? [])->pluck('action.uri')->filter()->first();
+
+        return $registered === $tools->bookingUrl()
+            ? null
+            : "「予約する」の行き先が違います（登録: {$registered} / 正: {$tools->bookingUrl()}）。php artisan line:richmenu で登録し直してください";
+    }
+
+    /** お知らせのメッセージの形を、架空の予約で LINE に確かめてもらう（だれにも送らず、データベースにも残さない） */
+    private function notices(LineMessagingClient $line): ?string
+    {
+        $reservation = new Reservation([
+            'code' => 'RCHECK00', 'date' => today()->addDay(), 'starts_at' => '10:00', 'ends_at' => '10:30', 'status' => 'pending',
+        ]);
+        $reservation->setRelation('service', new Service(['name' => 'カット', 'price' => 4400]));
+
+        $line->validatePush(array_map(
+            fn (string $type) => (new ReservationMessage($type, $reservation))->toFlex(),
+            array_keys(ReservationNotice::TYPES),
+        ));
+
+        return null;
     }
 
     private function ai(): ?string

@@ -8,6 +8,14 @@
     <dt>フリガナ</dt><dd>{{ $customer->kana ?: '—' }}</dd>
     <dt>電話番号</dt><dd>{{ $customer->phone }}</dd>
     <dt>メール</dt><dd>{{ $customer->email ?: '—' }}</dd>
+    <dt>LINE</dt>
+    <dd>
+      @forelse ($customer->lineUsers as $lineUser)
+        <a href="{{ route('admin.line.show', $lineUser) }}">{{ $lineUser->label() }}</a>（{{ $lineUser->friendLabel() }}）
+      @empty
+        —
+      @endforelse
+    </dd>
     <dt>初回登録</dt><dd>{{ $customer->created_at->isoFormat('YYYY年M月D日') }}</dd>
   </dl>
 </div>

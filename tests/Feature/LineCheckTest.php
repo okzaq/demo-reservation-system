@@ -19,6 +19,8 @@ class LineCheckTest extends TestCase
             'line.channel_secret' => 'test-channel-secret',
             'line.channel_access_token' => 'test-access-token',
             'line.ai.api_key' => 'test-anthropic-key',
+            'line.booking_url' => 'https://demo.example.test',
+            'line.liff.id' => null,
         ]);
     }
 
@@ -29,6 +31,8 @@ class LineCheckTest extends TestCase
             'api.line.me/v2/bot/channel/webhook/endpoint' => Http::response(['endpoint' => 'https://demo.example.test/api/line/webhook', 'active' => true]),
             'api.line.me/v2/bot/channel/webhook/test' => Http::response(['success' => true, 'statusCode' => 200, 'reason' => 'OK']),
             'api.line.me/v2/bot/user/all/richmenu' => Http::response(['richMenuId' => 'richmenu-1']),
+            'api.line.me/v2/bot/richmenu/richmenu-1' => Http::response(['areas' => [['action' => ['type' => 'uri', 'uri' => 'https://demo.example.test']]]]),
+            'api.line.me/v2/bot/message/validate/push' => Http::response([]),
             'api.anthropic.com/v1/models/*' => Http::response(['id' => 'claude-haiku-5-5']),
         ]);
     }
@@ -39,7 +43,7 @@ class LineCheckTest extends TestCase
 
         $this->artisan('line:check')->assertSuccessful();
 
-        Http::assertNotSent(fn ($request) => str_contains($request->url(), '/message/'));
+        Http::assertNotSent(fn ($request) => preg_match('#/message/(push|reply|multicast|broadcast)#', $request->url()));
     }
 
     public function test_キーが無ければ名前だけを知らせて失敗する(): void
@@ -79,6 +83,21 @@ class LineCheckTest extends TestCase
         Http::swap(new \Illuminate\Http\Client\Factory());
         $this->fake(['api.anthropic.com/*' => Http::response(['error' => ['type' => 'authentication_error']], 401)]);
         $this->artisan('line:check')->expectsOutputToContain('authentication_error')->assertFailed();
+    }
+
+    public function test_LIFFを設定したのにメニューを登録し直していなければ失敗する(): void
+    {
+        $this->fake();
+        config(['line.liff.id' => '1234567890-AbcdEfgh']);
+
+        $this->artisan('line:check')->expectsOutputToContain('行き先が違います')->assertFailed();
+    }
+
+    public function test_お知らせの形が正しくなければ失敗する(): void
+    {
+        $this->fake(['api.line.me/v2/bot/message/validate/push' => Http::response(['message' => 'invalid'], 400)]);
+
+        $this->artisan('line:check')->expectsOutputToContain('予約のお知らせの形')->assertFailed();
     }
 
     public function test_キューワーカーが止まっていれば失敗する(): void

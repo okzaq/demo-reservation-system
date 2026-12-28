@@ -12,12 +12,23 @@
     <a class="brand" href="{{ route('booking.index') }}">BARBER KAKU</a>
     <span class="badge">自主制作デモ（架空店舗）</span>
     <nav>
-      <a href="{{ route('booking.index') }}">Web予約</a>
-      <a href="{{ route('login') }}">管理画面</a>
+      @if ($lineSessionUser)
+        <a href="{{ route('booking.index') }}" class="{{ request()->routeIs('booking.*') ? 'active' : '' }}">予約する</a>
+        <a href="{{ route('line.reservations') }}" class="{{ request()->routeIs('line.reservations') ? 'active' : '' }}">予約の確認・キャンセル</a>
+      @else
+        <a href="{{ route('booking.index') }}">Web予約</a>
+        <a href="{{ route('login') }}">管理画面</a>
+      @endif
     </nav>
   </div>
 </header>
 <div class="wrap">
+  @if ($lineSessionUser)
+    <div class="line-bar">
+      <span>{{ $lineSessionUser->label() }} さんとしてLINEと連携中</span>
+      <form method="POST" action="{{ route('liff.logout') }}">@csrf<button class="link" type="submit">連携を終了</button></form>
+    </div>
+  @endif
   @if (session('error'))
     <div class="flash error">{{ session('error') }}</div>
   @endif

@@ -2,12 +2,14 @@
 
 use Illuminate\Database\Migrations\Migration;
 use Illuminate\Database\Schema\Blueprint;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
 
 return new class extends Migration
 {
     public function up(): void
     {
+        // text 列の既定値は、MySQL 8 では式の形 ('') でないと付けられない
         // 施術メニュー
         Schema::create('services', function (Blueprint $table) {
             $table->id();
@@ -27,7 +29,7 @@ return new class extends Migration
             $table->string('kana')->default('');
             $table->string('phone');
             $table->string('email')->default('');
-            $table->text('note')->default('');             // カルテメモ（管理画面から記入）
+            $table->text('note')->default(DB::raw("('')"));             // カルテメモ（管理画面から記入）
             $table->timestamps();
             $table->index('phone');
         });
@@ -42,7 +44,7 @@ return new class extends Migration
             $table->time('starts_at');
             $table->time('ends_at');
             $table->string('status')->default('pending');  // pending / confirmed / done / cancelled
-            $table->text('request_note')->default('');     // 顧客からの要望
+            $table->text('request_note')->default(DB::raw("('')"));     // 顧客からの要望
             $table->timestamps();
             $table->index(['date', 'status']);
         });

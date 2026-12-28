@@ -45,6 +45,7 @@ if check 'トップ（メニュー選択）' '/' 'BARBER KAKU'; then
   fi
 fi
 
+check 'LINEの中で開く画面（LIFFの入口）' '/liff' 'LINEを使わずに予約する'
 check '管理画面のログイン' '/admin/login' 'type="password"'
 
 # 署名の無いWebhookを 401 で断れば、LINEの受け口は動いている
